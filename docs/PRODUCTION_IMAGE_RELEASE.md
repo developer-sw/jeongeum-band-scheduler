@@ -152,3 +152,5 @@ RELEASE_PROCESS_FAILED phase=prepare component=backend operation=image_build exi
 ```
 
 `exit`는 호출한 프로그램의 종료 코드다. 프로세스 시작 실패, 타임아웃, 신호 종료처럼 코드가 없으면 `none`이다. `component=stack`은 전체 스택 QA나 공통 작업을 뜻한다. Backend 빌드의 APT 오류 및 합성 QA의 알려진 실패 문구는 고정된 분류로만 변환한다. `nonzero_exit`는 출력에 일치하는 근거가 없다는 뜻이고, `stdout_limit`은 기존 8 MiB 표준 출력 한도 초과다. 원문 출력·경로·명령 인수·환경 변수·인증 정보는 로그에 넣지 않는다. 다음 승인된 준비 실행은 같은 SHA의 main CI를 확인한 뒤 `publication_scope=backend`, `publish=false`로 검증한다.
+
+조사 브랜치의 [Push CI](https://github.com/developer-sw/jeongeum-band-scheduler/actions/runs/46426544571/job/141875032054)와 [PR CI](https://github.com/developer-sw/jeongeum-band-scheduler/actions/runs/46426553651/job/141875052830)는 합성 컨테이너 빌드에서 `QA_BUILD_BACKEND_APT_STEP_FAILED`를 각각 기록했다. 이 두 관측은 같은 Dockerfile을 사용하는 원격 빌드에서 실패 위치를 Backend의 APT 포함 RUN 단계까지 좁힌다. 해당 RUN은 여러 셸 명령으로 구성되어 있어 이 코드만으로 패키지 저장소 접속 실패를 입증할 수 없다. 과거 두 발행 시도의 원인을 소급해 확정하는 증거로도 사용하지 않는다.

@@ -70,6 +70,9 @@ try {
     )) {
         Assert-FailureCode ('compose_' + $case[1]) @{ ImageBuild = $true; StandardError = ($case[0] + "`n" + $secretSentinel) } $case[1]
     }
+    Assert-FailureCode 'root_diagnostic_precedes_target_on_other_stream' @{ ImageBuild = $true; StandardError = 'target backend: failed to solve: process "/bin/sh -c apt-get update" failed'; StandardOutput = '12.35 E: Unable to correct problems, you have held broken packages.' } 'QA_BUILD_APT_DEPENDENCIES_UNSATISFIED'
+    Assert-FailureCode 'jdk_install_target' @{ ImageBuild = $true; StandardError = 'target backend: failed to solve: process "/bin/sh -c apt-get install openjdk-21-jdk-headless=example && ln -s ..." failed' } 'QA_BUILD_BACKEND_JDK_INSTALL_STEP_FAILED'
+    Assert-FailureCode 'runtime_setup_target' @{ ImageBuild = $true; StandardError = 'target backend: failed to solve: process "/bin/sh -c apt-get install -y curl && groupadd ..." failed' } 'QA_BUILD_BACKEND_RUNTIME_SETUP_STEP_FAILED'
     $history = ((1..13 | ForEach-Object { "${_}:true" }) -join ',')
     Assert-QaFlywayHistory -Actual $history
     Assert-Check 'all_thirteen_migrations_succeeded' $true

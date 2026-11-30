@@ -127,19 +127,26 @@ function Get-QaProcessExitFailureCode {
     # Require APT's complete diagnostic for this package, optionally prefixed by
     # BuildKit's step/time fields. A command line containing the pin is not evidence.
     $missingJdkRevision = '(?m)^(?:#[0-9]+[ \t]+[0-9]+(?:\.[0-9]+)?[ \t]+)?E: Version ''21(?:\.[0-9]+){1,4}\+[0-9]+-[0-9]+~22\.04\.[0-9]+'' for ''openjdk-21-jdk-headless'' was not found\r?$'
-    foreach ($captured in @($StandardOutput, $StandardError)) {
-        if ($captured -is [string] -and $captured -cmatch $missingJdkRevision) { return 'QA_BUILD_JDK_REVISION_UNAVAILABLE' }
+    $streams = @($StandardOutput, $StandardError) | Where-Object { $_ -is [string] }
+    # Compose can place the target summary on stderr and BuildKit output on stdout.
+    # Check explicit diagnostics on both streams before falling back to a step.
+    foreach ($captured in $streams) {
+        if ($captured -cmatch $missingJdkRevision) { return 'QA_BUILD_JDK_REVISION_UNAVAILABLE' }
     }
-    foreach ($captured in @($StandardError, $StandardOutput)) {
-        if ($captured -isnot [string]) { continue }
-        if ($captured -cmatch '(?m)^(?:#\d+ [\d.]+ )?E: Unable to locate package openjdk-21-jdk-headless\r?$') { return 'QA_BUILD_JDK_NOT_LOCATED' }
-        if ($captured -cmatch '(?m)^(?:#\d+ [\d.]+ )?E: Failed to fetch https?://[^\r\n]+$') { return 'QA_BUILD_APT_FETCH_FAILED' }
+    foreach ($captured in $streams) {
+        if ($captured -cmatch '(?m)^(?:(?:#\d+ )?[\d.]+ )?E: Unable to locate package openjdk-21-jdk-headless\r?$') { return 'QA_BUILD_JDK_NOT_LOCATED' }
+        if ($captured -cmatch '(?m)^(?:(?:#\d+ )?[\d.]+ )?E: Failed to fetch https?://[^\r\n]+$') { return 'QA_BUILD_APT_FETCH_FAILED' }
+        if ($captured -cmatch '(?m)^(?:(?:#\d+ )?[\d.]+ )?E: Unable to correct problems, you have held broken packages\.\r?$') { return 'QA_BUILD_APT_DEPENDENCIES_UNSATISFIED' }
+    }
+    foreach ($captured in $streams) {
         # Compose's final error identifies the target that failed. Parallel
         # progress for another target (including CANCELED) is not evidence.
         if ($captured -cmatch '(?m)^target (backend|frontend|caddy): failed to solve: ([^\r\n]+)') {
             $target = $Matches[1]
             $detail = $Matches[2]
             if ($target -ceq 'backend') {
+                if ($detail -cmatch '^process .*apt-get .*openjdk-21-jdk-headless=') { return 'QA_BUILD_BACKEND_JDK_INSTALL_STEP_FAILED' }
+                if ($detail -cmatch '^process .*apt-get .*install [^"]*curl ') { return 'QA_BUILD_BACKEND_RUNTIME_SETUP_STEP_FAILED' }
                 if ($detail -cmatch '^process .*apt-get ') { return 'QA_BUILD_BACKEND_APT_STEP_FAILED' }
                 if ($detail -cmatch '^process .*gradlew ') { return 'QA_BUILD_BACKEND_GRADLE_STEP_FAILED' }
                 return 'QA_BUILD_BACKEND_FAILED'

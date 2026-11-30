@@ -449,9 +449,10 @@ const operations = new Set([
 // Dockerfile command echoes are not evidence of the cause of a failed build.
 function exitClassification(operation, component, stdout, stderr) {
   if (operation === "image_build" && component === "backend") {
-    if (/^(?:#\d+ [\d.]+ )?E: Failed to fetch https?:\/\/[^\r\n]+$/m.test(stderr)) return "apt_fetch_failed";
-    if (/^(?:#\d+ [\d.]+ )?E: Version '[^'\r\n]+' for 'openjdk-21-jdk-headless' was not found\r?$/m.test(stderr)) return "jdk_version_not_found";
-    if (/^(?:#\d+ [\d.]+ )?E: Unable to locate package openjdk-21-jdk-headless\r?$/m.test(stderr)) return "jdk_not_located";
+    if (/^(?:(?:#\d+ )?[\d.]+ )?E: Failed to fetch https?:\/\/[^\r\n]+$/m.test(stderr)) return "apt_fetch_failed";
+    if (/^(?:(?:#\d+ )?[\d.]+ )?E: Unable to correct problems, you have held broken packages\.\r?$/m.test(stderr)) return "apt_dependencies_unsatisfied";
+    if (/^(?:(?:#\d+ )?[\d.]+ )?E: Version '21(?:\.\d+){1,4}\+\d+-\d+~22\.04\.\d+' for 'openjdk-21-jdk-headless' was not found\r?$/m.test(stderr)) return "jdk_version_not_found";
+    if (/^(?:(?:#\d+ )?[\d.]+ )?E: Unable to locate package openjdk-21-jdk-headless\r?$/m.test(stderr)) return "jdk_not_located";
   }
   if (operation === "synthetic_qa") {
     if (/^Production QA failed: QA_HTTP_PHASE_FAILED\. See the private QA directory\.\r?$/m.test(stdout)) return "qa_http_failed";

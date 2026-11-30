@@ -753,8 +753,9 @@ test("only fixed classifications escape the subprocess boundary", async (t) => {
   const real = defaultIo(f.root, { ...process.env, DIAGNOSTIC_FIXTURE: secretFixture });
   for (const [operation, component, message, classification] of [
     ["image_build", "backend", "#12 0.5 E: Failed to fetch https://invalid/" + secretFixture, "apt_fetch_failed"],
-    ["image_build", "backend", "#12 0.5 E: Version 'example' for 'openjdk-21-jdk-headless' was not found", "jdk_version_not_found"],
+    ["image_build", "backend", "#12 0.5 E: Version '21.0.13.1+2-1~22.04.1' for 'openjdk-21-jdk-headless' was not found", "jdk_version_not_found"],
     ["image_build", "backend", "#12 0.5 E: Unable to locate package openjdk-21-jdk-headless", "jdk_not_located"],
+    ["image_build", "backend", "158.3 E: Unable to correct problems, you have held broken packages.", "apt_dependencies_unsatisfied"],
     ["image_build", "backend", "#4 RUN echo E: Unable to locate package openjdk-21-jdk-headless", "nonzero_exit"],
     ["image_build", "frontend", "E: Failed to fetch https://invalid/" + secretFixture, "nonzero_exit"],
     ["image_build", "backend", "W: Failed to fetch https://invalid/" + secretFixture, "nonzero_exit"],
