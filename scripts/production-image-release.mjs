@@ -61,7 +61,13 @@ function scopeFields(scope) {
   return scope === "all" ? { schemaVersion: 2 } : { schemaVersion: 3, publicationScope: scope };
 }
 
-export function fail(code) { throw Object.assign(new Error(code), { releaseCode: code }); }
+class ReleaseError extends Error {
+  constructor(code) {
+    super(code);
+    this.releaseCode = code;
+  }
+}
+export function fail(code) { throw new ReleaseError(code); }
 function insist(condition, code) { if (!condition) fail(code); }
 function object(value) { return value !== null && typeof value === "object" && !Array.isArray(value); }
 function exactKeys(value, keys, code) {
@@ -162,21 +168,21 @@ export function imageSummary(component, raw, context, version) {
   return { component, localTag: `jeongeum-${component}:production-qa`, repository: imageRepository(component),
     imageId: raw.Id, platform: "linux/amd64", user, labels };
 }
-async function inspectImage(io, component, reference, context, version) {
-  const result = await io.exec("docker", ["image", "inspect", reference]);
+async function inspectImage(io, component, reference, context, version, phase) {
+  const result = await runProcess(io, phase, "image_inspect", component, "docker", ["image", "inspect", reference]);
   let images;
   try { images = JSON.parse(result); } catch { fail("RELEASE_IMAGE_INSPECT_REJECTED"); }
   insist(Array.isArray(images) && images.length === 1, "RELEASE_IMAGE_INSPECT_REJECTED");
   return imageSummary(component, images[0], context, version);
 }
-export async function assertCheckout(io, context) {
-  insist((await io.exec("git", ["rev-parse", "HEAD"])).trim() === context.sourceSha, "RELEASE_CHECKOUT_SHA_MISMATCH");
-  insist((await io.exec("git", ["status", "--porcelain=v1", "--untracked-files=all"])).trim() === "", "RELEASE_CHECKOUT_DIRTY");
+export async function assertCheckout(io, context, phase) {
+  insist((await runProcess(io, phase, "checkout_revision", "stack", "git", ["rev-parse", "HEAD"])).trim() === context.sourceSha, "RELEASE_CHECKOUT_SHA_MISMATCH");
+  insist((await runProcess(io, phase, "checkout_status", "stack", "git", ["status", "--porcelain=v1", "--untracked-files=all"])).trim() === "", "RELEASE_CHECKOUT_DIRTY");
 }
-export async function assertLocalDocker(io) {
-  const endpoint = (await io.exec("docker", ["context", "inspect", "--format", "{{.Endpoints.docker.Host}}"])).trim();
+export async function assertLocalDocker(io, phase) {
+  const endpoint = (await runProcess(io, phase, "docker_context", "stack", "docker", ["context", "inspect", "--format", "{{.Endpoints.docker.Host}}"])).trim();
   insist(/^unix:\/\/\/[^\s]+$/.test(endpoint) || /^npipe:\/\/\/\/[.]\/pipe\/[A-Za-z0-9_.-]+$/.test(endpoint), "RELEASE_REMOTE_DOCKER_REJECTED");
-  insist((await io.exec("docker", ["info", "--format", "{{.OSType}}"])).trim() === "linux", "RELEASE_LINUX_DOCKER_REQUIRED");
+  insist((await runProcess(io, phase, "docker_info", "stack", "docker", ["info", "--format", "{{.OSType}}"])).trim() === "linux", "RELEASE_LINUX_DOCKER_REQUIRED");
 }
 function apiUrl(route) {
   insist(route.startsWith(`/repos/${REPOSITORY}/`) || route === `/repos/${REPOSITORY}`
@@ -220,8 +226,8 @@ export async function prepare(options, io) {
   const visibility = releaseVisibility(options.visibility);
   const scope = releaseScope(options.scope);
   const context = validateContext(io.env);
-  await assertCheckout(io, context);
-  await assertLocalDocker(io);
+  await assertCheckout(io, context, "prepare");
+  await assertLocalDocker(io, "prepare");
   const gate = await githubGate(io, io.env, context);
   // Validate the fixed output path before building, but create it only after QA passes.
   const root = path.resolve(io.root);
@@ -230,25 +236,25 @@ export async function prepare(options, io) {
   const labels = expectedLabels(context, options.version);
   for (const component of COMPONENTS) {
     const buildContext = component === "caddy" ? "deploy/caddy" : component;
-    const args = ["buildx", "build", "--load", "--platform", "linux/amd64", "--provenance=false", "--sbom=false"];
+    const args = ["buildx", "build", "--progress", "plain", "--load", "--platform", "linux/amd64", "--provenance=false", "--sbom=false"];
     for (const [name, value] of Object.entries(labels)) args.push("--label", `${name}=${value}`);
     if (component === "frontend") args.push("--build-arg", "APP_API_ORIGIN=http://backend:8080");
     args.push("--tag", `jeongeum-${component}:production-qa`, buildContext);
-    await io.exec("docker", args, { timeout: 60 * 60 * 1000 });
+    await runProcess(io, "prepare", "image_build", component, "docker", args, { timeout: 60 * 60 * 1000 });
   }
   const before = [];
-  for (const component of COMPONENTS) before.push(await inspectImage(io, component, `jeongeum-${component}:production-qa`, context, options.version));
+  for (const component of COMPONENTS) before.push(await inspectImage(io, component, `jeongeum-${component}:production-qa`, context, options.version, "prepare"));
   const local = path.join(root, ".local");
   if (!(await noLink(local, true))) await mkdir(local, { mode: 0o700 });
   const qaPath = path.join(local, `production-image-release-qa-${randomUUID()}.json`);
-  await io.exec("pwsh", ["-NoProfile", "-File", "scripts/Test-ProductionContainers.ps1", "-SkipBuild", "-ResultPath", qaPath], { timeout: 30 * 60 * 1000 });
+  await runProcess(io, "prepare", "synthetic_qa", "stack", "pwsh", ["-NoProfile", "-File", "scripts/Test-ProductionContainers.ps1", "-SkipBuild", "-ResultPath", qaPath], { timeout: 30 * 60 * 1000 });
   const qa = qaSummary(await jsonRead(qaPath));
-  for (const image of before) compareImages(await inspectImage(io, image.component, image.localTag, context, options.version), image);
-  await assertCheckout(io, context);
+  for (const image of before) compareImages(await inspectImage(io, image.component, image.localTag, context, options.version, "prepare"), image);
+  await assertCheckout(io, context, "prepare");
   await githubGate(io, io.env, context);
   const directory = await artifactDirectory(root, options.directory, true);
   const images = before.filter((image) => PUBLICATION_COMPONENTS[scope].includes(image.component));
-  await io.exec("docker", ["image", "save", "--output", path.join(directory, "images.tar"), ...images.map((image) => image.localTag)], { timeout: 10 * 60 * 1000 });
+  await runProcess(io, "prepare", "archive_save", scope === "backend" ? "backend" : "stack", "docker", ["image", "save", "--output", path.join(directory, "images.tar"), ...images.map((image) => image.localTag)], { timeout: 10 * 60 * 1000 });
   const archive = await archiveFingerprint(path.join(directory, "images.tar"));
   const candidate = { ...scopeFields(scope), repository: REPOSITORY, sourceSha: context.sourceSha, version: options.version, visibility,
     runId: context.runId, preparedAttempt: context.runAttempt, platform: "linux/amd64", ci: gate.proof,
@@ -365,7 +371,7 @@ export async function publish(options, io) {
   const visibility = releaseVisibility(options.visibility);
   const scope = releaseScope(options.scope);
   const context = validateContext(io.env);
-  await assertCheckout(io, context);
+  await assertCheckout(io, context, "publish");
   const directory = await artifactDirectory(io.root, options.directory);
   const entries = await readdir(directory);
   insist(entries.every((entry) => ALLOWED_FILES.includes(entry)) && ["images.tar", "candidate.json", "qa-summary.json"].every((name) => entries.includes(name)), "RELEASE_ARTIFACT_CONTENTS_REJECTED");
@@ -373,7 +379,7 @@ export async function publish(options, io) {
   const qa = await jsonRead(path.join(directory, "qa-summary.json"));
   validateCandidate(candidate, qa, context, options.version, visibility, scope);
   insist(JSON.stringify(await archiveFingerprint(path.join(directory, "images.tar"))) === JSON.stringify(candidate.archive), "RELEASE_ARCHIVE_HASH_MISMATCH");
-  await assertLocalDocker(io);
+  await assertLocalDocker(io, "publish");
   const gate = await githubGate(io, io.env, context);
   const states = [];
   // Preflight all selected components before the first registry write.
@@ -387,9 +393,9 @@ export async function publish(options, io) {
   const auth = await temporaryAuth(io);
   const childEnv = { DOCKER_CONFIG: auth.directory };
   try {
-    await io.exec("docker", ["login", "ghcr.io", "--username", io.env.GITHUB_ACTOR, "--password-stdin"], { input: `${io.env.GITHUB_TOKEN}\n`, env: childEnv });
-    await io.exec("docker", ["image", "load", "--input", path.join(directory, "images.tar")], { env: childEnv, timeout: 10 * 60 * 1000 });
-    for (const { image } of states) compareImages(await inspectImage(io, image.component, image.localTag, context, options.version), image);
+    await runProcess(io, "publish", "registry_login", "stack", "docker", ["login", "ghcr.io", "--username", io.env.GITHUB_ACTOR, "--password-stdin"], { input: `${io.env.GITHUB_TOKEN}\n`, env: childEnv });
+    await runProcess(io, "publish", "archive_load", scope === "backend" ? "backend" : "stack", "docker", ["image", "load", "--input", path.join(directory, "images.tar")], { env: childEnv, timeout: 10 * 60 * 1000 });
+    for (const { image } of states) compareImages(await inspectImage(io, image.component, image.localTag, context, options.version, "publish"), image);
     await githubGate(io, io.env, context);
     for (const state of states) {
       const { image } = state;
@@ -398,23 +404,23 @@ export async function publish(options, io) {
       validateExisting(current, null, image.imageId);
       if (!current) {
         const shaRef = `${image.repository}:sha-${context.sourceSha}`;
-        await io.exec("docker", ["image", "tag", image.localTag, shaRef], { env: childEnv });
-        await io.exec("docker", ["image", "push", shaRef], { env: childEnv, timeout: 15 * 60 * 1000 });
+        await runProcess(io, "publish", "sha_tag", image.component, "docker", ["image", "tag", image.localTag, shaRef], { env: childEnv });
+        await runProcess(io, "publish", "sha_push", image.component, "docker", ["image", "push", shaRef], { env: childEnv, timeout: 15 * 60 * 1000 });
       }
       // Verify each package immediately, before another component or any
       // version tag is written. Require the explicitly selected visibility and link.
       await packageGate(io, io.env, gate.ownerType, image.component, false, gate.repositoryVisibility, visibility);
       state.sha = await currentManifest(io, image.component, `sha-${context.sourceSha}`);
       insist(state.sha?.config === image.imageId, "RELEASE_PUSH_READBACK_MISMATCH");
-      await io.exec("docker", ["image", "pull", `${image.repository}@${state.sha.digest}`], { env: childEnv, timeout: 10 * 60 * 1000 });
-      compareImages(await inspectImage(io, image.component, `${image.repository}@${state.sha.digest}`, context, options.version), image);
+      await runProcess(io, "publish", "digest_pull", image.component, "docker", ["image", "pull", `${image.repository}@${state.sha.digest}`], { env: childEnv, timeout: 10 * 60 * 1000 });
+      compareImages(await inspectImage(io, image.component, `${image.repository}@${state.sha.digest}`, context, options.version, "publish"), image);
     }
     await githubGate(io, io.env, context);
     for (const state of states) {
       const { image, sha } = state;
       const current = await currentManifest(io, image.component, options.version);
       validateExisting(sha, current, image.imageId);
-      if (!current) await io.exec("docker", ["buildx", "imagetools", "create", "--prefer-index=false", "--tag", `${image.repository}:${options.version}`, `${image.repository}@${sha.digest}`], { env: childEnv, timeout: 10 * 60 * 1000 });
+      if (!current) await runProcess(io, "publish", "version_promote", image.component, "docker", ["buildx", "imagetools", "create", "--prefer-index=false", "--tag", `${image.repository}:${options.version}`, `${image.repository}@${sha.digest}`], { env: childEnv, timeout: 10 * 60 * 1000 });
       const promoted = await currentManifest(io, image.component, options.version);
       insist(promoted?.digest === sha.digest && promoted.config === image.imageId, "RELEASE_PROMOTION_READBACK_MISMATCH");
     }
@@ -429,22 +435,90 @@ export async function publish(options, io) {
     return { phase: "publish", sourceSha: context.sourceSha, version: options.version, imageCount: states.length };
   } finally { await auth.cleanup(); }
 }
+// Labels come from the call site, never command arguments or registry responses.
+function runProcess(io, phase, operation, component, file, args, options = {}) {
+  return io.exec(file, args, { ...options, phase, operation, component });
+}
+
+const operations = new Set([
+  "checkout_revision", "checkout_status", "docker_context", "docker_info", "image_build", "image_inspect",
+  "synthetic_qa", "archive_save", "registry_login", "archive_load", "sha_tag", "sha_push", "digest_pull", "version_promote",
+]);
+
+// Match complete diagnostic lines in bounded private output only. Warnings and
+// Dockerfile command echoes are not evidence of the cause of a failed build.
+function exitClassification(operation, component, stdout, stderr) {
+  if (operation === "image_build" && component === "backend") {
+    if (/^(?:(?:#\d+ )?[\d.]+ )?E: Failed to fetch https?:\/\/[^\r\n]+$/m.test(stderr)) return "apt_fetch_failed";
+    if (/^(?:(?:#\d+ )?[\d.]+ )?E: Unable to correct problems, you have held broken packages\.\r?$/m.test(stderr)) return "apt_dependencies_unsatisfied";
+    if (/^(?:(?:#\d+ )?[\d.]+ )?E: Version '21(?:\.\d+){1,4}\+\d+-\d+~22\.04\.\d+' for 'openjdk-21-jdk-headless' was not found\r?$/m.test(stderr)) return "jdk_version_not_found";
+    if (/^(?:(?:#\d+ )?[\d.]+ )?E: Unable to locate package openjdk-21-jdk-headless\r?$/m.test(stderr)) return "jdk_not_located";
+  }
+  if (operation === "synthetic_qa") {
+    if (/^Production QA failed: QA_HTTP_PHASE_FAILED\. See the private QA directory\.\r?$/m.test(stdout)) return "qa_http_failed";
+    if (/^Production QA failed: QA_PROCESS_EXIT_FAILED\. See the private QA directory\.\r?$/m.test(stdout)) return "qa_child_failed";
+  }
+  return "nonzero_exit";
+}
+
+function processFailure(options, code, classification, status = null) {
+  const error = new ReleaseError(code);
+  const phase = ["prepare", "publish"].includes(options.phase) ? options.phase : "unknown";
+  const component = [...COMPONENTS, "stack"].includes(options.component) ? options.component : "unknown";
+  const operation = operations.has(options.operation) ? options.operation : "unknown";
+  const exitCode = Number.isSafeInteger(status) && status >= 0 ? status : "none";
+  error.diagnostic = `phase=${phase} component=${component} operation=${operation} exit=${exitCode} classification=${classification}`;
+  return error;
+}
+
+export function formatReleaseFailure(error) {
+  if (!(error instanceof ReleaseError)) return "RELEASE_UNEXPECTED_FAILURE";
+  return error.diagnostic ? `${error.releaseCode} ${error.diagnostic}` : error.releaseCode;
+}
 export function defaultIo(root, env = process.env) {
   return { root, env, fetch: (url, options) => fetch(url, { ...options, signal: AbortSignal.timeout(30000) }),
     exec(file, args, options = {}) {
       return new Promise((resolve, reject) => {
         const childEnvironment = { ...env, ...options.env };
         delete childEnvironment.GITHUB_TOKEN;
-        const child = spawn(file, args, { cwd: root, env: childEnvironment, shell: false, windowsHide: true, stdio: ["pipe", "pipe", "pipe"] });
+        const startFailure = () => processFailure(options, "RELEASE_PROCESS_START_FAILED", "start_failed");
+        let child;
+        try {
+          child = spawn(file, args, { cwd: root, env: childEnvironment, shell: false, windowsHide: true, stdio: ["pipe", "pipe", "pipe"] });
+        } catch {
+          reject(startFailure());
+          return;
+        }
         const chunks = [];
         let size = 0;
-        const timer = setTimeout(() => { child.kill(); reject(Object.assign(new Error(), { releaseCode: "RELEASE_PROCESS_TIMEOUT" })); }, options.timeout ?? 120000);
+        const timer = setTimeout(() => {
+          child.kill();
+          reject(processFailure(options, "RELEASE_PROCESS_TIMEOUT", "timeout"));
+        }, options.timeout ?? 120000);
         child.stdout.on("data", (chunk) => { size += chunk.length; if (size <= 8 * 1024 * 1024) chunks.push(chunk); });
-        // Consume but never print or retain possibly sensitive stderr.
-        child.stderr.resume();
-        child.on("error", () => { clearTimeout(timer); reject(Object.assign(new Error(), { releaseCode: "RELEASE_PROCESS_START_FAILED" })); });
-        child.on("close", (code) => { clearTimeout(timer); code === 0 && size <= 8 * 1024 * 1024 ? resolve(Buffer.concat(chunks).toString("utf8"))
-          : reject(Object.assign(new Error(), { releaseCode: "RELEASE_PROCESS_FAILED" })); });
+        let stderrTail = "";
+        if (options.operation === "image_build" && options.component === "backend") {
+          child.stderr.setEncoding("utf8");
+          child.stderr.on("data", (text) => {
+            stderrTail += text;
+            if (stderrTail.length > 16384) {
+              // Mark the truncated first line so its suffix cannot match an anchored signature.
+              stderrTail = "…" + stderrTail.slice(-16383);
+            }
+          });
+        } else {
+          child.stderr.resume();
+        }
+        child.on("error", () => { clearTimeout(timer); reject(startFailure()); });
+        child.on("close", (code, signal) => {
+          clearTimeout(timer);
+          if (signal) return reject(processFailure(options, "RELEASE_PROCESS_FAILED", "signal"));
+          if (size > 8 * 1024 * 1024) return reject(processFailure(options, "RELEASE_PROCESS_FAILED", "stdout_limit", code));
+          const stdout = Buffer.concat(chunks).toString("utf8");
+          if (code === 0) return resolve(stdout);
+          const classification = exitClassification(options.operation, options.component, stdout, stderrTail);
+          reject(processFailure(options, "RELEASE_PROCESS_FAILED", classification, code));
+        });
         child.stdin.on("error", () => {});
         child.stdin.end(options.input ?? "");
       });
@@ -456,7 +530,7 @@ export async function main(args = process.argv.slice(2), io = defaultIo(path.res
 }
 if (process.argv[1] && pathToFileURL(path.resolve(process.argv[1])).href === import.meta.url) {
   main().then((result) => process.stdout.write(`Release ${result.phase} completed: ${result.imageCount} images.\n`)).catch((error) => {
-    process.stderr.write(`${/^RELEASE_[A-Z0-9_]+$/.test(error.releaseCode ?? "") ? error.releaseCode : "RELEASE_UNEXPECTED_FAILURE"}\n`);
+    process.stderr.write(`${formatReleaseFailure(error)}\n`);
     process.exitCode = 1;
   });
 }

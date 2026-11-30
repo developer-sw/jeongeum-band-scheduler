@@ -1,11 +1,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
 import { createHash } from "node:crypto";
 import { mkdtemp, mkdir, readFile, readdir, rm, symlink, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import {
-  COMPONENTS, REPOSITORY, REQUIRED_JOBS, SOURCE, archiveFingerprint, artifactDirectory, assertLocalDocker, fail,
+  COMPONENTS, REPOSITORY, REQUIRED_JOBS, SOURCE, archiveFingerprint, artifactDirectory, assertLocalDocker, defaultIo, fail, formatReleaseFailure,
   githubGate, imageSummary, main, packageGate, parseArguments, prepare, publish, qaSummary,
   readManifest, registryToken, validateCandidate, validateContext, validateExisting,
 } from "./production-image-release.mjs";
@@ -698,4 +700,96 @@ test("each SHA push stops immediately on unlinked readback and preserves the ori
     assert.deepEqual(await candidateFrom(f), originalCandidate);
     assert.equal((await readdir(f.root)).some((name) => name.startsWith("jeongeum-image-release-")), false);
   }
+});
+
+const secretFixture = "SENSITIVE_fixture_token_path_and_arguments";
+const sampleProcess = { operation: "image_build", component: "backend", phase: "prepare" };
+
+function expectDiagnostic(phase, component, operation, classification, exit = "37", code = "RELEASE_PROCESS_FAILED") {
+  return (error) => {
+    assert.equal(formatReleaseFailure(error),
+      code + " phase=" + phase + " component=" + component + " operation=" + operation + " exit=" + exit + " classification=" + classification);
+    return true;
+  };
+}
+
+test("child failures report the actual phase, operation and component at every command boundary", async (t) => {
+  const cases = [
+    ["git rev-parse", "checkout_revision"], ["git status", "checkout_status"], ["docker context inspect", "docker_context"],
+    ["docker info", "docker_info"], ["docker buildx build", "image_build"], ["docker image inspect", "image_inspect"],
+    ["pwsh -NoProfile", "synthetic_qa"], ["docker image save", "archive_save"], ["docker login", "registry_login"],
+    ["docker image load", "archive_load"], ["docker image tag", "sha_tag"], ["docker image push", "sha_push"],
+    ["docker image pull", "digest_pull"], ["docker buildx imagetools", "version_promote"],
+  ];
+  const releaseOptions = { ...options(), scope: "backend" };
+  for (const [prefix, operation] of cases) {
+    const publishing = ["registry_login", "archive_load", "sha_tag", "sha_push", "digest_pull", "version_promote"].includes(operation);
+    const phase = publishing ? "publish" : "prepare";
+    const components = ["image_build", "image_inspect"].includes(operation) ? COMPONENTS
+      : ["archive_save", "archive_load", "sha_tag", "sha_push", "digest_pull", "version_promote"].includes(operation) ? ["backend"] : ["stack"];
+    for (const component of components) {
+      await t.test([phase, operation, component].join(" "), async (t) => {
+        const f = publishing ? await prepared(t, releaseOptions) : await fixture(t);
+        const normal = f.io.exec;
+        let failed = false;
+        f.io.exec = (file, args, settings) => {
+          assert.equal(failed, false, "must stop after failed command");
+          if ([file, ...args].join(" ").startsWith(prefix + " ") &&
+              (!["image_build", "image_inspect"].includes(operation) || args.includes("jeongeum-" + component + ":production-qa"))) {
+            failed = true;
+            return defaultIo(f.root).exec(process.execPath, ["-e", "console.error(process.argv[1]); process.exitCode=37", secretFixture], settings);
+          }
+          return normal(file, args, settings);
+        };
+        await assert.rejects((publishing ? publish : prepare)(releaseOptions, f.io),
+          expectDiagnostic(phase, component, operation, "nonzero_exit"));
+      });
+    }
+  }
+});
+
+test("only fixed classifications escape the subprocess boundary", async (t) => {
+  const f = await fixture(t);
+  const real = defaultIo(f.root, { ...process.env, DIAGNOSTIC_FIXTURE: secretFixture });
+  for (const [operation, component, message, classification] of [
+    ["image_build", "backend", "#12 0.5 E: Failed to fetch https://invalid/" + secretFixture, "apt_fetch_failed"],
+    ["image_build", "backend", "#12 0.5 E: Version '21.0.13.1+2-1~22.04.1' for 'openjdk-21-jdk-headless' was not found", "jdk_version_not_found"],
+    ["image_build", "backend", "#12 0.5 E: Unable to locate package openjdk-21-jdk-headless", "jdk_not_located"],
+    ["image_build", "backend", "158.3 E: Unable to correct problems, you have held broken packages.", "apt_dependencies_unsatisfied"],
+    ["image_build", "backend", "#4 RUN echo E: Unable to locate package openjdk-21-jdk-headless", "nonzero_exit"],
+    ["image_build", "frontend", "E: Failed to fetch https://invalid/" + secretFixture, "nonzero_exit"],
+    ["image_build", "backend", "W: Failed to fetch https://invalid/" + secretFixture, "nonzero_exit"],
+    ["synthetic_qa", "stack", "Production QA failed: QA_HTTP_PHASE_FAILED. See the private QA directory.", "qa_http_failed"],
+    ["synthetic_qa", "stack", "Production QA failed: QA_PROCESS_EXIT_FAILED. See the private QA directory.", "qa_child_failed"],
+    ["synthetic_qa", "stack", "Production QA failed: QA_" + secretFixture + ". See the private QA directory.", "nonzero_exit"],
+  ]) {
+    const program = "process.stdin.resume(); console.log(process.env.DIAGNOSTIC_FIXTURE); console.error(process.cwd()); " +
+      (operation === "synthetic_qa" ? "console.log" : "console.error") + "(process.argv[1]); process.exitCode=37";
+    await assert.rejects(real.exec(process.execPath, ["-e", program, message], { phase: "prepare", operation, component, input: secretFixture }),
+      expectDiagnostic("prepare", component, operation, classification));
+  }
+  assert.equal(formatReleaseFailure(Object.assign(new Error(secretFixture), { releaseCode: "RELEASE_SECRET", diagnostic: secretFixture })),
+    "RELEASE_UNEXPECTED_FAILURE");
+  await assert.rejects(real.exec(secretFixture, [], sampleProcess),
+    expectDiagnostic("prepare", "backend", "image_build", "start_failed", "none", "RELEASE_PROCESS_START_FAILED"));
+  await assert.rejects(real.exec(process.execPath, ["-e", "setInterval(()=>{}, 1000)"], { ...sampleProcess, timeout: 50 }),
+    expectDiagnostic("prepare", "backend", "image_build", "timeout", "none", "RELEASE_PROCESS_TIMEOUT"));
+  await assert.rejects(real.exec(process.execPath, ["-e", "process.stdout.write('x'.repeat(8388609))"], sampleProcess),
+    expectDiagnostic("prepare", "backend", "image_build", "stdout_limit", "0"));
+  if (process.platform !== "win32") {
+    await assert.rejects(real.exec(process.execPath, ["-e", "process.kill(process.pid, 'SIGTERM')"], sampleProcess),
+      expectDiagnostic("prepare", "backend", "image_build", "signal", "none"));
+  }
+});
+
+test("Linux CLI emits only the fixed diagnostic line when the checkout subprocess fails", { skip: process.platform !== "linux" }, async (t) => {
+  const f = await fixture(t);
+  const git = path.join(f.root, "git");
+  await writeFile(git, "#!/bin/sh\necho '$SENSITIVE_fixture_stdout'\necho '$SENSITIVE_fixture_stderr' >&2\nexit 73\n", { mode: 0o700 });
+  const cli = fileURLToPath(new URL("./production-image-release.mjs", import.meta.url));
+  const result = spawnSync(process.execPath, [cli, "prepare", "--version", version, "--directory", "release-artifacts"],
+    { env: { ...env(), PATH: f.root }, encoding: "utf8" });
+  assert.equal(result.status, 1);
+  assert.equal(result.stdout, "");
+  assert.equal(result.stderr, "RELEASE_PROCESS_FAILED phase=prepare component=stack operation=checkout_revision exit=73 classification=nonzero_exit\n");
 });

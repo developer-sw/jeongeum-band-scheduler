@@ -56,6 +56,23 @@ try {
     Assert-FailureCode 'incomplete_apt_diagnostic_is_generic' @{ ImageBuild = $true; StandardError = $missingJdkRevision.Replace(' was not found', '') } 'QA_IMAGE_BUILD_FAILED'
     Assert-FailureCode 'nonbuild_missing_jdk_diagnostic_keeps_process_code' @{ StandardError = $missingJdkRevision } 'QA_PROCESS_EXIT_FAILED'
     Assert-FailureCode 'nonbuild_unknown_failure_keeps_process_code' @{ StandardOutput = $secretSentinel; StandardError = $secretSentinel } 'QA_PROCESS_EXIT_FAILED'
+    foreach ($case in @(
+        @('#21 0.2 E: Unable to locate package openjdk-21-jdk-headless', 'QA_BUILD_JDK_NOT_LOCATED'),
+        @('#7 2.1 E: Failed to fetch https://mirror.invalid/private', 'QA_BUILD_APT_FETCH_FAILED'),
+        @('target backend: failed to solve: process "/bin/sh -c apt-get update" failed', 'QA_BUILD_BACKEND_APT_STEP_FAILED'),
+        @('target backend: failed to solve: process "/bin/sh -c ./gradlew bootJar" failed', 'QA_BUILD_BACKEND_GRADLE_STEP_FAILED'),
+        @('target frontend: failed to solve: process "/bin/sh -c npm ci --no-audit" failed', 'QA_BUILD_FRONTEND_INSTALL_FAILED'),
+        @('target frontend: failed to solve: process "/bin/sh -c npm run build" failed', 'QA_BUILD_FRONTEND_COMPILE_FAILED'),
+        @('target caddy: failed to solve: base not found', 'QA_BUILD_CADDY_FAILED'),
+        @('target frontend: failed to solve: unknown reason', 'QA_BUILD_FRONTEND_FAILED'),
+        @('target backend: failed to solve: unknown reason', 'QA_BUILD_BACKEND_FAILED'),
+        @('target unexpected: failed to solve: unknown reason', 'QA_IMAGE_BUILD_FAILED')
+    )) {
+        Assert-FailureCode ('compose_' + $case[1]) @{ ImageBuild = $true; StandardError = ($case[0] + "`n" + $secretSentinel) } $case[1]
+    }
+    Assert-FailureCode 'root_diagnostic_precedes_target_on_other_stream' @{ ImageBuild = $true; StandardError = 'target backend: failed to solve: process "/bin/sh -c apt-get update" failed'; StandardOutput = '12.35 E: Unable to correct problems, you have held broken packages.' } 'QA_BUILD_APT_DEPENDENCIES_UNSATISFIED'
+    Assert-FailureCode 'jdk_install_target' @{ ImageBuild = $true; StandardError = 'target backend: failed to solve: process "/bin/sh -c apt-get install openjdk-21-jdk-headless=example && ln -s ..." failed' } 'QA_BUILD_BACKEND_JDK_INSTALL_STEP_FAILED'
+    Assert-FailureCode 'runtime_setup_target' @{ ImageBuild = $true; StandardError = 'target backend: failed to solve: process "/bin/sh -c apt-get install -y curl && groupadd ..." failed' } 'QA_BUILD_BACKEND_RUNTIME_SETUP_STEP_FAILED'
     $history = ((1..13 | ForEach-Object { "${_}:true" }) -join ',')
     Assert-QaFlywayHistory -Actual $history
     Assert-Check 'all_thirteen_migrations_succeeded' $true

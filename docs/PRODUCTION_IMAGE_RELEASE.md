@@ -138,3 +138,19 @@ BACKEND_IMAGE=ghcr.io/developer-sw/jeongeum-band-scheduler/backend@sha256:<검�
 직전 운영 컨테이너 병합 main CI는 [39006934855](https://github.com/developer-sw/jeongeum-band-scheduler/actions/runs/39006934855)이며 Backend 368건·Frontend 334건·합성 컨테이너 57개와 빌드가 성공했다. 이번 발행 준비와 구분한다.
 
 공개 범위 보완은 별도 브랜치에서 회귀 검사·CI·main 반영 후 명시적으로 `visibility=public`을 선택해 실제 발행과 최종 artifact를 확인한다. 첫 실행의 원본 candidate/태그와 공개 범위 검사 실패를 보존하고 성공으로 덮어 기록하지 않는다. 이후 서버/도메인 준비·외부 암호화 백업/복원·새 운영 origin/기기 구독·worker 단계별 활성화와 실제 운영 검증을 진행한다. 실제 개발 DB 이전·서버 구매·배포는 이번 이미지 발행에 포함하지 않는다.
+
+## rc.9 준비 실패 조사와 진단 로그
+
+같은 main `4afd0962`에서 [CI의 합성 HTTPS 검사 58개](https://github.com/developer-sw/jeongeum-band-scheduler/actions/runs/46419614583/job/141851073275)는 178초에 통과했다. [공식 발행의 두 시도](https://github.com/developer-sw/jeongeum-band-scheduler/actions/runs/46422640876)는 준비 명령 시작 후 각각 약 120초와 154초에 `RELEASE_PROCESS_FAILED`로 끝났다. 세 job 모두 runner 2.338.2, Ubuntu 24.04 이미지 20261122.23을 사용했다. CI는 Compose로 이미지를 빌드한 뒤 QA를 실행한다. 발행 준비는 구성 요소별 Buildx 빌드, 이미지 검사, 같은 QA의 `-SkipBuild` 실행, 재검사와 선택한 이미지의 tar 저장까지 수행한다. 성공한 CI로 발행 경로 전체를 검증할 수는 없다.
+
+두 시도 모두 publish가 건너뛰어졌고 후보 및 최종 아티팩트는 0개였다. 당시 공통 코드는 하위 명령의 실패와 표준 출력 한도 초과에 모두 사용됐다. 보존된 기록만으로 어느 명령이 실패했는지, runner가 어느 레이어를 재사용했는지 식별할 수 없다. PC에서 기존 캐시로 세 이미지가 빌드됐으나 같은 Backend 소스의 로컬 `--no-cache` 빌드는 Ubuntu 인덱스 조회 경고 뒤 고정 JDK 패키지를 찾지 못했다. 이 실험은 Dockerfile 레이어 캐시를 제외하며 빌드 호스트의 네트워크 조건은 GitHub와 다를 수 있다. 패키지 버전 철회나 원격 실패의 원인은 확정되지 않았다.
+
+하위 프로세스 실패 시 CLI는 다음 형식으로 한 줄을 출력한다.
+
+```text
+RELEASE_PROCESS_FAILED phase=prepare component=backend operation=image_build exit=1 classification=jdk_not_located
+```
+
+`exit`는 호출한 프로그램의 종료 코드다. 프로세스 시작 실패, 타임아웃, 신호 종료처럼 코드가 없으면 `none`이다. `component=stack`은 전체 스택 QA나 공통 작업을 뜻한다. Backend 빌드의 APT 오류 및 합성 QA의 알려진 실패 문구는 고정된 분류로만 변환한다. `nonzero_exit`는 출력에 일치하는 근거가 없다는 뜻이고, `stdout_limit`은 기존 8 MiB 표준 출력 한도 초과다. 원문 출력·경로·명령 인수·환경 변수·인증 정보는 로그에 넣지 않는다. 다음 승인된 준비 실행은 같은 SHA의 main CI를 확인한 뒤 `publication_scope=backend`, `publish=false`로 검증한다.
+
+조사 브랜치의 [Push CI](https://github.com/developer-sw/jeongeum-band-scheduler/actions/runs/46426544571/job/141875032054)와 [PR CI](https://github.com/developer-sw/jeongeum-band-scheduler/actions/runs/46426553651/job/141875052830)는 합성 컨테이너 빌드에서 `QA_BUILD_BACKEND_APT_STEP_FAILED`를 각각 기록했다. 이 두 관측은 같은 Dockerfile을 사용하는 원격 빌드에서 실패 위치를 Backend의 APT 포함 RUN 단계까지 좁힌다. 해당 RUN은 여러 셸 명령으로 구성되어 있어 이 코드만으로 패키지 저장소 접속 실패를 입증할 수 없다. 과거 두 발행 시도의 원인을 소급해 확정하는 증거로도 사용하지 않는다.
