@@ -1,6 +1,10 @@
 # 운영 이미지 발행과 공개 범위 검증
 
-## 최신 발행 완료 — v1.0.0-rc.3
+## 발행 범위와 산출물 요약
+
+수동 발행의 `publication_scope`는 `all`(기본값) 또는 `backend`다. 두 범위 모두 Backend·Frontend·Caddy를 빌드하고 PostgreSQL을 포함한 합성 스택을 검증한다. `backend`는 검증을 마친 Backend 이미지만 후보 archive에 담고 GHCR에 발행한다. 아래 발행 완료 기록은 각 실행 당시의 결과다.
+
+## 기존 발행 완료 — v1.0.0-rc.3
 
 2026-10-23 사용자 승인 후 [PR #27](https://github.com/developer-sw/jeongeum-band-scheduler/pull/27)을 main `a00a791b069f20943c5e956968e970bf138fa3dc`에 병합하고, [동일 main CI](https://github.com/developer-sw/jeongeum-band-scheduler/actions/runs/39952132208)와 [공개 이미지 발행](https://github.com/developer-sw/jeongeum-band-scheduler/actions/runs/39953900056)의 성공을 확인했다. 기존 발행 결과와 익명 registry 검증 기록을 대조했으며 세 이미지의 source/version label·Linux amd64·비root·version/SHA tag/digest 일치와 rc.2 보존을 확인했다.
 
@@ -66,15 +70,15 @@ GitHub Actions의 `GITHUB_TOKEN`을 실행 시에만 사용한다. 준비 job은
 
 ## 준비와 발행의 분리
 
-진입점은 [release-images.yaml](../.github/workflows/release-images.yaml)이며 `workflow_dispatch`만 사용한다. 원본 저장소의 `main`을 선택하고 `version`에 `v1.0.0` 또는 `v1.0.0-rc.2` 형식을 입력한다. `publish=false`·`visibility=private`가 기본값이다. 이번 승인된 공개 발행에는 `publish=true`·`visibility=public`을 명시한다. 자동 Push·PR·tag 이벤트는 발행을 시작하지 않는다.
+진입점은 [release-images.yaml](../.github/workflows/release-images.yaml)이며 `workflow_dispatch`만 사용한다. 원본 저장소의 `main`을 선택하고 `version`에 `v1.0.0` 또는 `v1.0.0-rc.2` 형식을 입력한다. `publish=false`·`visibility=private`·`publication_scope=all`이 기본값이다. 이번 승인된 공개 발행에는 `publish=true`·`visibility=public`을 명시한다. 자동 Push·PR·tag 이벤트는 발행을 시작하지 않는다.
 
 1. **준비:** 실행 SHA와 checkout HEAD·원격 main이 일치하며 같은 SHA의 main Push CI가 성공했는지 확인한다. 기존 Backend·Frontend·운영 컨테이너 검사와 새 발행 계약 검사를 확인한다. 건너뛰거나 실패한 CI를 성공으로 취급하지 않는다.
 2. 세 Dockerfile에서 이미지를 한 번 빌드한다. source·revision·version OCI label을 붙이며 실제 DB/Push secret을 build arg나 이미지에 넣지 않는다.
-3. 같은 이미지를 `Test-ProductionContainers.ps1 -SkipBuild`로 검증한다. 합성 환경 57개 검사 성공과 QA 정리·기존 개발 DB 미접근·외부 Push 미발송이 필요하다. 검사 전후 이미지 ID를 비교한다.
-4. 검증한 세 이미지 자체를 `images.tar`에 저장한다. 선택한 공개 범위·archive checksum·크기·이미지 ID·출처·CI·비민감 QA 증빙을 `candidate.json`·`qa-summary.json`에 기록한다. 준비 단계는 registry에 쓰지 않는다.
-5. **발행:** `publish=true`인 실행에서만 같은 실행의 candidate를 내려받아 공개 범위 선택·출처·archive·CI·현재 main을 다시 검사한다. 준비 이후 공개 범위를 바꾸거나 candidate의 값과 다르면 거절한다. 세 이미지 전체의 기존 package/태그를 먼저 검사하고 검증한 archive를 load한다. 재빌드하지 않는다.
+3. 같은 이미지를 `Test-ProductionContainers.ps1 -SkipBuild`로 검증한다. 합성 환경 58개 검사 성공과 QA 정리·기존 개발 DB 미접근·외부 Push 미발송이 필요하다. 검사 전후 이미지 ID를 비교한다.
+4. 발행 범위에 포함된 검증 이미지를 `images.tar`에 저장한다. `all` 후보는 기존 스키마 v2와 세 이미지 순서를 유지한다. `backend` 후보는 스키마 v3과 `publicationScope: backend`, Backend 한 개의 이미지 기록을 담는다. 두 형식 모두 공개 범위·archive checksum·크기·이미지 ID·출처·CI·비민감 QA 증빙을 기록한다.
+5. **발행**은 `publish=true`인 실행에서 같은 실행의 후보 archive를 내려받아 진행한다. 공개 범위·발행 범위·출처·archive·CI·현재 main을 다시 검사한다. 준비와 발행의 범위가 다르면 Docker와 registry 접근 전에 거절한다. 선택한 이미지들의 package·SHA tag·version tag를 먼저 검사하고 같은 archive를 load한다.
 6. 각 SHA tag를 발행한 직후 package의 공개 범위·저장소 연결을 확인하고 manifest digest와 config digest를 검사한다. 불일치하면 다음 이미지와 버전 승격 전에 중단한다. `repo@sha256:...`로 다시 pull한 이미지가 시험한 이미지 ID와 일치해야 version tag를 붙인다. 단일 manifest를 유지하는 `imagetools create --prefer-index=false`를 사용한다. [Docker 공식 설명](https://docs.docker.com/reference/cli/docker/buildx/imagetools/create/)
-7. 세 이미지의 검증과 version tag 확인이 모두 성공한 경우에만 `release.json`·`release.env`를 작성한다. 운영 Compose에는 이 최종 결과의 digest 참조를 사용한다.
+7. 선택한 이미지 전체의 검증과 version tag 확인이 성공한 뒤 `release.json`·`release.env`를 작성한다. `backend` 모드의 package API, registry 토큰·manifest 조회, Push, digest Pull, version tag 승격은 Backend에 한정한다.
 
 Node 실행 형태는 다음과 같다. 두 명령은 CI의 원본 저장소·수동 main 실행·토큰을 검증하므로 일반 로컬 터미널에서 실제 발행을 우회하는 경로로 사용하지 않는다.
 
@@ -83,13 +87,15 @@ node scripts/production-image-release.mjs prepare --version v1.0.0-rc.2 --direct
 node scripts/production-image-release.mjs publish --version v1.0.0-rc.2 --directory release-artifacts --visibility public
 ```
 
+Backend 전용 발행에는 같은 수동 실행에서 `publication_scope=backend`를 선택한다. 워크플로는 prepare와 publish 양쪽의 헬퍼에 `--scope backend`를 전달한다. `publish=false` 실행은 후보 검증까지 진행하며, 후보와 최종 발행은 동일 실행 ID를 사용한다.
+
 ## Tag·digest와 재시도
 
 두 tag는 `sha-<전체 40자 Git SHA>`와 입력한 version이다. `latest`·`main` 같은 가변 별칭은 만들지 않는다. 이미지의 로컬 image ID는 config digest이며 registry manifest digest와 다르다. 최종 운영 참조는 반드시 **저장소@manifest digest**다.
 
 기존 tag가 같은 이미지·digest를 가리키면 재사용하고 다른 내용이면 중단한다. 이는 발행 도구의 덮어쓰기 방지 규칙이며 GHCR 전체의 tag 불변성을 보장하는 설정은 아니다. 저장소 공통 concurrency로 이 workflow의 중첩 실행을 직렬화해도 다른 관리자나 도구의 변경까지 차단하지는 못한다.
 
-이미지에 version label도 포함하므로 같은 Git SHA의 이미지를 다른 version으로 재빌드하면 내용이 달라진다. 이미 발행한 SHA는 원래 version으로만 재개하고 새 version은 새 소스 커밋에서 준비한다. 수동 실행 전체를 다시 시작하면 다시 빌드·QA하므로, 부분 발행 복구에는 같은 실행의 실패 job 재실행을 사용한다. candidate artifact 이름은 run ID와 SHA로 고정하며 전체 재실행이 기존 artifact를 덮어쓰지 않는다.
+태그 충돌 검사는 발행 대상 package별로 수행한다. 운영 기록에서 전체 발행과 Backend 전용 발행을 식별할 수 있도록 새 운영 버전 번호를 사용한다. 이미지에 version label도 포함하므로 같은 Git SHA의 이미지를 다른 version으로 재빌드하면 내용이 달라진다. 이미 발행한 SHA는 원래 version으로만 재개하고 새 version은 새 소스 커밋에서 준비한다. 수동 실행 전체를 다시 시작하면 다시 빌드·QA하므로, 부분 발행 복구에는 같은 실행의 실패 job 재실행을 사용한다. candidate artifact 이름은 run ID와 SHA로 고정하며 전체 재실행이 기존 artifact를 덮어쓰지 않는다.
 
 세 이미지의 registry 쓰기는 하나의 트랜잭션이 아니다. 중간 실패 시 이미 생성한 이미지를 삭제하거나 tag를 덮어쓰지 않는다. 같은 실행의 검증 candidate를 유지해 실패 job을 재실행하고, 최종 release 산출물이 없으면 배포 입력으로 사용하지 않는다. main이 이동하거나 기존 version/SHA의 내용이 다르면 원인을 확인하고 새 후보를 준비한다. 재빌드는 같은 소스라도 APT 등 외부 입력에 따라 이미지 ID가 달라질 수 있으므로 기존 SHA tag를 덮어써 해결하지 않는다.
 
@@ -103,13 +109,25 @@ Registry manifest 조회 직전에 매번 고정 GHCR endpoint에서 bearer toke
 
 최종 release artifact 이름에는 실행 attempt도 포함하므로 결과 업로드 뒤 재시도해도 앞선 결과를 덮어쓰지 않는다. 입력 candidate는 원본을 보존하기 위해 run ID·SHA 이름을 유지한다.
 
-`release.env`는 다음 세 **이미지 참조**만 포함한다. 실제 DB·VAPID·관리자 자격증명은 별도 운영 secret 파일에만 둔다. 이 파일 자체는 완전한 운영 `.env`가 아니며 hostname·네트워크·worker OFF 등 [운영 설정 예시](../deploy/.env.production.example)의 다른 설정이 필요하다.
+`all`의 `release.json`은 기존 스키마 v2를 유지하고 `release.env`는 다음 세 **이미지 참조**를 포함한다. 실제 DB·VAPID·관리자 자격증명은 별도 운영 secret 파일에만 둔다. 이 파일 자체는 완전한 운영 `.env`가 아니며 hostname·네트워크·worker OFF 등 [운영 설정 예시](../deploy/.env.production.example)의 다른 설정이 필요하다.
 
 ```text
 BACKEND_IMAGE=ghcr.io/developer-sw/jeongeum-band-scheduler/backend@sha256:<검증한 manifest digest>
 FRONTEND_IMAGE=ghcr.io/developer-sw/jeongeum-band-scheduler/frontend@sha256:<검증한 manifest digest>
 CADDY_IMAGE=ghcr.io/developer-sw/jeongeum-band-scheduler/caddy@sha256:<검증한 manifest digest>
 ```
+
+### Backend 전용 배포 입력
+
+`backend`의 `release.json`은 `schemaVersion: 3`, `publicationScope: "backend"`와 기존 저장소·소스 SHA·버전·공개 범위·실행 ID·CI 증빙 필드를 담는다. `images` 배열의 유일한 항목은 `component: "backend"`, `imageId`, `digest`, `reference`를 포함한다. `release.env`는 아래 한 줄과 마지막 줄바꿈으로 구성된다.
+
+```text
+BACKEND_IMAGE=ghcr.io/developer-sw/jeongeum-band-scheduler/backend@sha256:<검증한 manifest digest>
+```
+
+승인된 배포에서 v3 산출물의 Backend digest를 기존 운영 환경 파일 사본의 `BACKEND_IMAGE` 값에 적용한다. 기존 Frontend·Caddy·PostgreSQL의 참조를 포함해 네 서비스를 모두 해석할 수 있는 Compose 설정을 대조한다. 전체 구성 파일과 복구 설정을 함께 사용한다. Backend 전용 `release.env`는 해당 키 한 개를 갱신하는 입력이다.
+
+운영 백업·복원 도구는 실제 배포에 사용한 **네 이미지의 digest**와 검증된 소스 SHA를 요구한다. 배포를 확인한 뒤 해당 운영 전환 절차에서 Backend digest를 교체한 전체 이미지 목록과 새 출처를 검증해 등록한다. 과거 암호화 백업은 생성 당시의 이미지 조합과 소스 SHA로 복원한다. [운영 백업 가이드](../deploy/operational-backup/README.md)
 
 ## 검증과 다음 단계
 
