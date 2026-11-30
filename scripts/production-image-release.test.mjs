@@ -161,6 +161,26 @@ test("CLI accepts only manual phases, strict version and fixed artifact director
     assert.throws(() => parseArguments(["prepare", "--version", version, "--directory", bad]), assertCode("RELEASE_ARGUMENTS_REJECTED"));
   }
 });
+test("CLI defaults to all and accepts only the supported publication scopes", () => {
+  const args = ["publish", "--version", version, "--directory", "release-artifacts"];
+  assert.equal(parseArguments(args).scope, "all");
+  assert.equal(parseArguments([...args, "--scope", "all"]).scope, "all");
+  assert.equal(parseArguments([...args, "--visibility", "public", "--scope", "backend"]).scope, "backend");
+  assert.equal(parseArguments([...args, "--scope", "backend", "--visibility", "public"]).visibility, "public");
+  for (const flags of [["--scope"], ["--scope", ""], ["--scope", "frontend"], ["--scope", "BACKEND"],
+    ["--scope", "constructor"], ["--scope", "backend;echo"], ["--scope", "all", "--scope", "backend"]]) {
+    assert.throws(() => parseArguments([...args, ...flags]), assertCode("RELEASE_ARGUMENTS_REJECTED"));
+  }
+});
+test("direct API rejects an invalid scope before checkout, Docker or network", async (t) => {
+  const f = await fixture(t);
+  for (const scope of [null, ["backend"], "constructor", "frontend"]) {
+    await assert.rejects(prepare({ ...options(), scope }, f.io), assertCode("RELEASE_SCOPE_REJECTED"));
+    await assert.rejects(publish({ ...options(), scope }, f.io), assertCode("RELEASE_SCOPE_REJECTED"));
+  }
+  assert.deepEqual(f.commands, []);
+  assert.deepEqual(f.requests, []);
+});
 test("release context denies PR, fork, non-main, short SHA and remote Docker overrides", () => {
   assert.equal(validateContext(env()).sourceSha, sourceSha);
   for (const patch of [{ GITHUB_EVENT_NAME: "pull_request" }, { GITHUB_REF: "refs/heads/codex/test" }, { GITHUB_REPOSITORY: "other/repo" },
@@ -273,6 +293,26 @@ test("prepare builds three labelled single-platform images, QA checks identity, 
   assert.ok(builds.every(({ args }) => args.includes("--provenance=false") && args.includes("--sbom=false") && args.includes("linux/amd64")));
   assert.equal(f.commands.some((item) => item.args.includes("push") || item.args.includes("login")), false);
 });
+test("Backend preparation still tests all three images and saves only the tested Backend image", async (t) => {
+  const f = await fixture(t);
+  const result = await prepare({ ...options(), scope: "backend" }, f.io);
+  assert.equal(result.imageCount, 1);
+  const builds = f.commands.filter(({ args }) => args[0] === "buildx" && args[1] === "build");
+  assert.deepEqual(builds.map(({ args }) => args.at(-2)), COMPONENTS.map((component) => "jeongeum-" + component + ":production-qa"));
+  const qaIndex = f.commands.findIndex(({ file, args }) => file === "pwsh" && args.includes("-SkipBuild"));
+  assert.ok(qaIndex > 0);
+  const inspectionTags = (commands) => commands.filter(({ args }) => args[0] === "image" && args[1] === "inspect").map(({ args }) => args[2]);
+  assert.deepEqual(inspectionTags(f.commands.slice(0, qaIndex)), builds.map(({ args }) => args.at(-2)));
+  assert.deepEqual(inspectionTags(f.commands.slice(qaIndex + 1)), builds.map(({ args }) => args.at(-2)));
+  const save = f.commands.find(({ args }) => args[0] === "image" && args[1] === "save");
+  assert.deepEqual(save.args.slice(4), ["jeongeum-backend:production-qa"]);
+  const candidate = await candidateFrom(f);
+  assert.equal(candidate.schemaVersion, 3);
+  assert.equal(candidate.publicationScope, "backend");
+  assert.deepEqual(candidate.images.map(({ component }) => component), ["backend"]);
+  validateCandidate(candidate, qaSummary(qa()), context(), version, "private", "backend");
+  assert.ok(f.requests.every(({ url }) => new URL(url).hostname === "api.github.com" && !url.includes("/packages/")));
+});
 test("prepare never overwrites an existing artifact directory", async (t) => {
   const f = await fixture(t);
   await mkdir(path.join(f.root, "release-artifacts"));
@@ -335,6 +375,90 @@ test("prepare and publish visibility must match the candidate before any registr
     assert.equal(f.requests.length, 0);
     assert.equal(f.commands.some(({ file }) => file === "docker"), false);
   }
+});
+test("prepare and publish scopes must match before registry, Docker or credential access", async (t) => {
+  for (const scope of ["all", "backend"]) {
+    const f = await prepared(t, { scope });
+    const other = scope === "all" ? "backend" : "all";
+    f.commands.length = 0;
+    f.requests.length = 0;
+    await assert.rejects(publish({ ...options(), scope: other }, f.io), assertCode("RELEASE_CANDIDATE_SCOPE_MISMATCH"));
+    assert.deepEqual(f.requests, []);
+    assert.ok(f.commands.every(({ file }) => file === "git"));
+  }
+});
+test("Backend candidates reject injected components and altered source or digest proof", async (t) => {
+  const f = await prepared(t, { scope: "backend" });
+  const full = await prepared(t);
+  const fullCandidate = await candidateFrom(full);
+  const original = await candidateFrom(f);
+  const candidatePath = path.join(f.root, "release-artifacts/candidate.json");
+  const invalid = [
+    [{ ...original, images: fullCandidate.images }, "RELEASE_IMAGES_REJECTED"],
+    [{ ...original, images: [fullCandidate.images[1]] }, "RELEASE_TESTED_IMAGE_CHANGED"],
+    [{ ...original, sourceSha: "b".repeat(40) }, "RELEASE_CANDIDATE_CONTEXT_REJECTED"],
+    [{ ...original, archive: { ...original.archive, sha256: "b".repeat(64) } }, "RELEASE_ARCHIVE_HASH_MISMATCH"],
+  ];
+  for (const [candidate, code] of invalid) {
+    await writeFile(candidatePath, JSON.stringify(candidate));
+    f.commands.length = 0;
+    f.requests.length = 0;
+    await assert.rejects(publish({ ...options(), scope: "backend" }, f.io), assertCode(code));
+    assert.deepEqual(f.requests, []);
+    assert.ok(f.commands.every(({ file }) => file === "git"));
+  }
+});
+test("Backend-only publication touches only Backend package endpoints, tags and release output", async (t) => {
+  const scope = "backend";
+  const f = await prepared(t, { scope, visibility: "public" });
+  f.state.packageVisibility = "public";
+  f.commands.length = 0;
+  f.requests.length = 0;
+  const selected = { ...options(), scope, visibility: "public" };
+  assert.equal((await publish(selected, f.io)).imageCount, 1);
+  const manifestDigest = f.registry.get("backend:" + version).digest;
+  const reference = "ghcr.io/" + REPOSITORY + "/backend@" + manifestDigest;
+  const dir = path.join(f.root, "release-artifacts");
+  const release = JSON.parse(await readFile(path.join(dir, "release.json"), "utf8"));
+  assert.equal(release.schemaVersion, 3);
+  assert.equal(release.publicationScope, "backend");
+  assert.equal(release.sourceSha, sourceSha);
+  assert.deepEqual(release.images, [{ component: "backend", imageId: ids.backend, digest: manifestDigest, reference }]);
+  assert.equal(await readFile(path.join(dir, "release.env"), "utf8"), "BACKEND_IMAGE=" + reference + "\n");
+  const dockerCommands = f.commands.filter(({ file }) => file === "docker");
+  assert.equal(dockerCommands.filter(({ args }) => args[0] === "image" && args[1] === "push").length, 1);
+  assert.equal(dockerCommands.filter(({ args }) => args[0] === "buildx" && args[1] === "imagetools").length, 1);
+  assert.ok(dockerCommands.every(({ args }) => args.every((arg) => !/(frontend|caddy)/.test(arg))));
+  const packageRequests = f.requests.map(({ url }) => new URL(url))
+    .filter(({ hostname, pathname }) => hostname === "ghcr.io" || pathname.includes("/packages/"));
+  assert.ok(packageRequests.some(({ pathname }) => pathname.includes("/packages/")));
+  assert.ok(packageRequests.some(({ pathname }) => pathname === "/token"));
+  assert.ok(packageRequests.every((url) => /backend/.test(decodeURIComponent(url.href)) && !/(frontend|caddy)/.test(decodeURIComponent(url.href))));
+  f.commands.length = 0;
+  await publish(selected, f.io);
+  assert.ok(f.commands.every(({ args }) => args[1] !== "push" && args[1] !== "imagetools"));
+});
+test("Backend-only publication refuses conflicting tags and changed digest pull before promotion", async (t) => {
+  for (const conflict of ["sha", "version"]) {
+    const f = await prepared(t, { scope: "backend" });
+    const tag = conflict === "sha" ? "sha-" + sourceSha : version;
+    f.registry.set("backend:" + tag, manifest(ids.frontend));
+    await assert.rejects(publish({ ...options(), scope: "backend" }, f.io),
+      assertCode(conflict === "sha" ? "RELEASE_SHA_TAG_CONFLICT" : "RELEASE_VERSION_TAG_CONFLICT"));
+    assert.ok(f.commands.every(({ args }) => args[0] !== "login" && args[1] !== "push" && args[1] !== "imagetools"));
+  }
+  const f = await prepared(t, { scope: "backend" });
+  const exec = f.io.exec;
+  f.io.exec = async (file, args, settings) => {
+    const result = await exec(file, args, settings);
+    if (file === "docker" && args[0] === "image" && args[1] === "inspect" && args[2].includes("@sha256:")) {
+      return JSON.stringify([{ ...rawImage("backend"), Id: ids.frontend }]);
+    }
+    return result;
+  };
+  await assert.rejects(publish({ ...options(), scope: "backend" }, f.io), assertCode("RELEASE_TESTED_IMAGE_CHANGED"));
+  assert.ok(f.commands.every(({ args }) => args[1] !== "imagetools"));
+  assert.ok(!(await readdir(path.join(f.root, "release-artifacts"))).includes("release.json"));
 });
 test("package metadata distinguishes approved bootstrap context, missing readback and authentication failure", async (t) => {
   const f = await fixture(t);

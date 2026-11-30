@@ -10,6 +10,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 export const REPOSITORY = "developer-sw/jeongeum-band-scheduler";
 export const SOURCE = `https://github.com/${REPOSITORY}`;
 export const COMPONENTS = Object.freeze(["backend", "frontend", "caddy"]);
+const PUBLICATION_COMPONENTS = { all: COMPONENTS, backend: Object.freeze(["backend"]) };
 export const REQUIRED_JOBS = Object.freeze([
   "Backend test and build", "Frontend checks and build", "Production containers with synthetic database",
   "Production image release contract tests",
@@ -50,6 +51,16 @@ function releaseVisibility(value = "private") {
   return value;
 }
 
+function releaseScope(value = "all") {
+  insist(typeof value === "string" && Object.hasOwn(PUBLICATION_COMPONENTS, value), "RELEASE_SCOPE_REJECTED");
+  return value;
+}
+
+// Full releases retain the v2 format. A partial release must be explicit.
+function scopeFields(scope) {
+  return scope === "all" ? { schemaVersion: 2 } : { schemaVersion: 3, publicationScope: scope };
+}
+
 export function fail(code) { throw Object.assign(new Error(code), { releaseCode: code }); }
 function insist(condition, code) { if (!condition) fail(code); }
 function object(value) { return value !== null && typeof value === "object" && !Array.isArray(value); }
@@ -57,10 +68,18 @@ function exactKeys(value, keys, code) {
   insist(object(value) && Object.keys(value).sort().join("|") === [...keys].sort().join("|"), code);
 }
 export function parseArguments(args) {
-  insist([5, 7].includes(args.length) && ["prepare", "publish"].includes(args[0]) && args[1] === "--version"
-    && args[3] === "--directory" && validVersion(args[2]) && args[4] === "release-artifacts"
-    && (args.length === 5 || (args[5] === "--visibility" && ["private", "public"].includes(args[6]))), "RELEASE_ARGUMENTS_REJECTED");
-  return { phase: args[0], version: args[2], directory: args[4], visibility: args.length === 7 ? args[6] : "private" };
+  const [phase, versionFlag, version, directoryFlag, directory, ...flags] = args;
+  insist(["prepare", "publish"].includes(phase) && versionFlag === "--version" && validVersion(version)
+    && directoryFlag === "--directory" && directory === "release-artifacts"
+    && [0, 2, 4].includes(flags.length), "RELEASE_ARGUMENTS_REJECTED");
+  const allowed = { "--visibility": ["private", "public"], "--scope": Object.keys(PUBLICATION_COMPONENTS) };
+  const selected = new Map();
+  for (let index = 0; index < flags.length; index += 2) {
+    const [flag, value] = [flags[index], flags[index + 1]];
+    insist(Object.hasOwn(allowed, flag) && !selected.has(flag) && allowed[flag].includes(value), "RELEASE_ARGUMENTS_REJECTED");
+    selected.set(flag, value);
+  }
+  return { phase, version, directory, visibility: selected.get("--visibility") ?? "private", scope: selected.get("--scope") ?? "all" };
 }
 export function validateContext(env) {
   insist(env.GITHUB_EVENT_NAME === "workflow_dispatch" && env.GITHUB_REF === "refs/heads/main"
@@ -199,6 +218,7 @@ function compareImages(actual, expected) {
 }
 export async function prepare(options, io) {
   const visibility = releaseVisibility(options.visibility);
+  const scope = releaseScope(options.scope);
   const context = validateContext(io.env);
   await assertCheckout(io, context);
   await assertLocalDocker(io);
@@ -227,19 +247,24 @@ export async function prepare(options, io) {
   await assertCheckout(io, context);
   await githubGate(io, io.env, context);
   const directory = await artifactDirectory(root, options.directory, true);
-  await io.exec("docker", ["image", "save", "--output", path.join(directory, "images.tar"), ...before.map((image) => image.localTag)], { timeout: 10 * 60 * 1000 });
+  const images = before.filter((image) => PUBLICATION_COMPONENTS[scope].includes(image.component));
+  await io.exec("docker", ["image", "save", "--output", path.join(directory, "images.tar"), ...images.map((image) => image.localTag)], { timeout: 10 * 60 * 1000 });
   const archive = await archiveFingerprint(path.join(directory, "images.tar"));
-  const candidate = { schemaVersion: 2, repository: REPOSITORY, sourceSha: context.sourceSha, version: options.version, visibility,
+  const candidate = { ...scopeFields(scope), repository: REPOSITORY, sourceSha: context.sourceSha, version: options.version, visibility,
     runId: context.runId, preparedAttempt: context.runAttempt, platform: "linux/amd64", ci: gate.proof,
-    images: before, archive, qaSha256: createHash("sha256").update(`${JSON.stringify(qa, null, 2)}\n`).digest("hex") };
+    images, archive, qaSha256: createHash("sha256").update(`${JSON.stringify(qa, null, 2)}\n`).digest("hex") };
   await output(directory, "qa-summary.json", qa);
   await output(directory, "candidate.json", candidate);
-  return { phase: "prepare", sourceSha: context.sourceSha, version: options.version, imageCount: 3 };
+  return { phase: "prepare", sourceSha: context.sourceSha, version: options.version, imageCount: images.length };
 }
-export function validateCandidate(candidate, qa, context, version, expectedVisibility = "private") {
+export function validateCandidate(candidate, qa, context, version, expectedVisibility = "private", expectedScope = "all") {
   const visibility = releaseVisibility(expectedVisibility);
-  exactKeys(candidate, ["schemaVersion", "repository", "sourceSha", "version", "visibility", "runId", "preparedAttempt", "platform", "ci", "images", "archive", "qaSha256"], "RELEASE_CANDIDATE_FIELDS_REJECTED");
-  insist(candidate.schemaVersion === 2 && candidate.repository === REPOSITORY && candidate.sourceSha === context.sourceSha
+  const scope = releaseScope(expectedScope);
+  const metadata = scopeFields(scope);
+  insist(object(candidate) && candidate.schemaVersion === metadata.schemaVersion
+    && candidate.publicationScope === metadata.publicationScope, "RELEASE_CANDIDATE_SCOPE_MISMATCH");
+  exactKeys(candidate, [...Object.keys(metadata), "repository", "sourceSha", "version", "visibility", "runId", "preparedAttempt", "platform", "ci", "images", "archive", "qaSha256"], "RELEASE_CANDIDATE_FIELDS_REJECTED");
+  insist(candidate.repository === REPOSITORY && candidate.sourceSha === context.sourceSha
     && candidate.version === version && validVersion(version) && candidate.runId === context.runId
     && candidate.visibility === visibility
     && Number.isSafeInteger(candidate.preparedAttempt) && candidate.preparedAttempt > 0 && candidate.preparedAttempt <= context.runAttempt
@@ -255,12 +280,13 @@ export function validateCandidate(candidate, qa, context, version, expectedVisib
   exactKeys(qa, ["passed", "checkCount", "checks", "cleanupVerified", "resourcesKept", "developmentDatabaseAccessed", "actualPushSent"], "RELEASE_QA_FIELDS_REJECTED");
   insist(JSON.stringify(qaSummary(qa)) === JSON.stringify(qa), "RELEASE_QA_SUMMARY_REJECTED");
   insist(candidate.qaSha256 === createHash("sha256").update(`${JSON.stringify(qa, null, 2)}\n`).digest("hex"), "RELEASE_QA_HASH_MISMATCH");
-  insist(Array.isArray(candidate.images) && candidate.images.length === 3, "RELEASE_IMAGES_REJECTED");
-  for (let index = 0; index < COMPONENTS.length; index++) {
+  const components = PUBLICATION_COMPONENTS[scope];
+  insist(Array.isArray(candidate.images) && candidate.images.length === components.length, "RELEASE_IMAGES_REJECTED");
+  for (let index = 0; index < components.length; index++) {
     const image = candidate.images[index];
     exactKeys(image, ["component", "localTag", "repository", "imageId", "platform", "user", "labels"], "RELEASE_IMAGE_FIELDS_REJECTED");
     exactKeys(image.labels, LABELS, "RELEASE_IMAGE_LABEL_FIELDS_REJECTED");
-    const validated = imageSummary(COMPONENTS[index], { Id: image.imageId, Os: "linux", Architecture: "amd64", Config: { User: image.user, Labels: image.labels } }, context, version);
+    const validated = imageSummary(components[index], { Id: image.imageId, Os: "linux", Architecture: "amd64", Config: { User: image.user, Labels: image.labels } }, context, version);
     compareImages(image, validated);
   }
 }
@@ -337,6 +363,7 @@ async function temporaryAuth(io) {
 }
 export async function publish(options, io) {
   const visibility = releaseVisibility(options.visibility);
+  const scope = releaseScope(options.scope);
   const context = validateContext(io.env);
   await assertCheckout(io, context);
   const directory = await artifactDirectory(io.root, options.directory);
@@ -344,12 +371,12 @@ export async function publish(options, io) {
   insist(entries.every((entry) => ALLOWED_FILES.includes(entry)) && ["images.tar", "candidate.json", "qa-summary.json"].every((name) => entries.includes(name)), "RELEASE_ARTIFACT_CONTENTS_REJECTED");
   const candidate = await jsonRead(path.join(directory, "candidate.json"));
   const qa = await jsonRead(path.join(directory, "qa-summary.json"));
-  validateCandidate(candidate, qa, context, options.version, visibility);
+  validateCandidate(candidate, qa, context, options.version, visibility, scope);
   insist(JSON.stringify(await archiveFingerprint(path.join(directory, "images.tar"))) === JSON.stringify(candidate.archive), "RELEASE_ARCHIVE_HASH_MISMATCH");
   await assertLocalDocker(io);
   const gate = await githubGate(io, io.env, context);
   const states = [];
-  // Preflight every component before the first registry write.
+  // Preflight all selected components before the first registry write.
   for (const image of candidate.images) {
     await packageGate(io, io.env, gate.ownerType, image.component, true, gate.repositoryVisibility, visibility);
     const sha = await currentManifest(io, image.component, `sha-${context.sourceSha}`);
@@ -393,13 +420,13 @@ export async function publish(options, io) {
     }
     // New packages must also match the selected visibility and source after promotion.
     for (const { image } of states) await packageGate(io, io.env, gate.ownerType, image.component, false, gate.repositoryVisibility, visibility);
-    const release = { schemaVersion: 2, repository: REPOSITORY, sourceSha: context.sourceSha, version: options.version, visibility,
+    const release = { ...scopeFields(scope), repository: REPOSITORY, sourceSha: context.sourceSha, version: options.version, visibility,
       runId: context.runId, ci: candidate.ci, images: states.map(({ image, sha }) => ({ component: image.component,
         imageId: image.imageId, digest: sha.digest, reference: `${image.repository}@${sha.digest}` })) };
     const environment = states.map(({ image, sha }) => `${image.component.toUpperCase()}_IMAGE=${image.repository}@${sha.digest}`).join("\n") + "\n";
     await output(directory, "release.json", release);
     await output(directory, "release.env", environment);
-    return { phase: "publish", sourceSha: context.sourceSha, version: options.version, imageCount: 3 };
+    return { phase: "publish", sourceSha: context.sourceSha, version: options.version, imageCount: states.length };
   } finally { await auth.cleanup(); }
 }
 export function defaultIo(root, env = process.env) {

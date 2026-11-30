@@ -15,6 +15,14 @@ on:
         options:
           - private
           - public
+      publication_scope:
+        description: 'Images to publish after full-stack QA'
+        required: false
+        type: choice
+        default: all
+        options:
+          - all
+          - backend
       publish:
         description: 'Publish the verified images to GHCR; this does not deploy a server'
         required: true
@@ -56,7 +64,8 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
           RELEASE_VERSION: ${{ inputs.version }}
           RELEASE_VISIBILITY: ${{ inputs.visibility }}
-        run: node scripts/production-image-release.mjs prepare --version "$RELEASE_VERSION" --directory release-artifacts --visibility "$RELEASE_VISIBILITY"
+          RELEASE_PUBLICATION_SCOPE: ${{ inputs.publication_scope || 'all' }}
+        run: node scripts/production-image-release.mjs prepare --version "$RELEASE_VERSION" --directory release-artifacts --visibility "$RELEASE_VISIBILITY" --scope "$RELEASE_PUBLICATION_SCOPE"
       - name: Upload only the verified image candidate
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -109,7 +118,8 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
           RELEASE_VERSION: ${{ inputs.version }}
           RELEASE_VISIBILITY: ${{ inputs.visibility }}
-        run: node scripts/production-image-release.mjs publish --version "$RELEASE_VERSION" --directory release-artifacts --visibility "$RELEASE_VISIBILITY"
+          RELEASE_PUBLICATION_SCOPE: ${{ inputs.publication_scope || 'all' }}
+        run: node scripts/production-image-release.mjs publish --version "$RELEASE_VERSION" --directory release-artifacts --visibility "$RELEASE_VISIBILITY" --scope "$RELEASE_PUBLICATION_SCOPE"
       - name: Upload only the final digest references
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
