@@ -130,6 +130,28 @@ function Get-QaProcessExitFailureCode {
     foreach ($captured in @($StandardOutput, $StandardError)) {
         if ($captured -is [string] -and $captured -cmatch $missingJdkRevision) { return 'QA_BUILD_JDK_REVISION_UNAVAILABLE' }
     }
+    foreach ($captured in @($StandardError, $StandardOutput)) {
+        if ($captured -isnot [string]) { continue }
+        if ($captured -cmatch '(?m)^(?:#\d+ [\d.]+ )?E: Unable to locate package openjdk-21-jdk-headless\r?$') { return 'QA_BUILD_JDK_NOT_LOCATED' }
+        if ($captured -cmatch '(?m)^(?:#\d+ [\d.]+ )?E: Failed to fetch https?://[^\r\n]+$') { return 'QA_BUILD_APT_FETCH_FAILED' }
+        # Compose's final error identifies the target that failed. Parallel
+        # progress for another target (including CANCELED) is not evidence.
+        if ($captured -cmatch '(?m)^target (backend|frontend|caddy): failed to solve: ([^\r\n]+)') {
+            $target = $Matches[1]
+            $detail = $Matches[2]
+            if ($target -ceq 'backend') {
+                if ($detail -cmatch '^process .*apt-get ') { return 'QA_BUILD_BACKEND_APT_STEP_FAILED' }
+                if ($detail -cmatch '^process .*gradlew ') { return 'QA_BUILD_BACKEND_GRADLE_STEP_FAILED' }
+                return 'QA_BUILD_BACKEND_FAILED'
+            }
+            if ($target -ceq 'frontend') {
+                if ($detail -cmatch '^process .*npm ci ') { return 'QA_BUILD_FRONTEND_INSTALL_FAILED' }
+                if ($detail -cmatch '^process .*npm run build') { return 'QA_BUILD_FRONTEND_COMPILE_FAILED' }
+                return 'QA_BUILD_FRONTEND_FAILED'
+            }
+            return 'QA_BUILD_CADDY_FAILED'
+        }
+    }
     return 'QA_IMAGE_BUILD_FAILED'
 }
 
@@ -158,6 +180,7 @@ function Invoke-QaProcess {
         $_ -match '^(APP_|JEONGEUM_|POSTGRES_|VAPID_|BOOTSTRAP_|COMPOSE_|QA_|CADDY_)' -or $_ -in @('BACKEND_IMAGE', 'FRONTEND_IMAGE', 'ACME_EMAIL', 'ECE_KEYLOG')
     })
     foreach ($name in $removeNames) { [void]$start.Environment.Remove($name) }
+    if ($ImageBuild) { $start.Environment['BUILDKIT_PROGRESS'] = 'plain' }
     $process = [Diagnostics.Process]::new()
     $process.StartInfo = $start
     try {
