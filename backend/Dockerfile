@@ -1,14 +1,4 @@
-FROM eclipse-temurin:21.0.13.1_2-jre-jammy@sha256:cdbc48132dd37b9e65cfccf2417c5668ac75046c4168af5486526eb9788f0e8f AS builder
-
-# Use Ubuntu's signature-verified Java 21 packages on the pinned base. An unavailable
-# fixed package revision must fail the build rather than silently selecting another JDK.
-RUN apt-get update \
-    && apt-get install -y --no-install-recommends openjdk-21-jdk-headless=21.0.13.1+2-1~22.04.1 \
-    && ln -s "$(dirname "$(dirname "$(readlink -f /usr/bin/javac)")")" /opt/build-jdk \
-    && /opt/build-jdk/bin/javac -version \
-    && rm -rf /var/lib/apt/lists/*
-ENV JAVA_HOME=/opt/build-jdk
-ENV PATH="${JAVA_HOME}/bin:${PATH}"
+FROM eclipse-temurin:21.0.13.1_2-jdk-jammy@sha256:d8f38a1b0dd10ea48bfdd161614157d29ef6154ca86371446dcd54cadcda8faf AS builder
 
 WORKDIR /workspace
 COPY gradlew build.gradle.kts settings.gradle.kts gradle.properties gradle.lockfile ./
@@ -23,9 +13,8 @@ RUN --mount=type=cache,id=jeongeum-backend-gradle,target=/root/.gradle,sharing=l
 
 FROM eclipse-temurin:21.0.13.1_2-jre-jammy@sha256:cdbc48132dd37b9e65cfccf2417c5668ac75046c4168af5486526eb9788f0e8f AS runtime
 
-RUN apt-get update \
-    && apt-get install -y --no-install-recommends curl \
-    && rm -rf /var/lib/apt/lists/* \
+# The pinned JRE already supplies curl for the healthcheck.
+RUN --network=none curl --version \
     && groupadd --gid 10001 jeongeum \
     && useradd --uid 10001 --gid 10001 --no-create-home --shell /usr/sbin/nologin jeongeum
 

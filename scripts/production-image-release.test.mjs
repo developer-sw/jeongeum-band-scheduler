@@ -751,7 +751,19 @@ test("child failures report the actual phase, operation and component at every c
 test("only fixed classifications escape the subprocess boundary", async (t) => {
   const f = await fixture(t);
   const real = defaultIo(f.root, { ...process.env, DIAGNOSTIC_FIXTURE: secretFixture });
+  const failedGradle = '#16 ERROR: process "/bin/sh -c ./gradlew --no-daemon bootJar && test -s app.jar" did not complete successfully: exit code: 1';
   for (const [operation, component, message, classification] of [
+    ["image_build", "backend", "#8 17.3 E: Failed to fetch https://invalid/dists/jammy/InRelease " + secretFixture, "apt_index_failed"],
+    ["image_build", "backend", "#8 17.3 E: Failed to fetch https://invalid/pool/a/curl.deb " + secretFixture, "apt_package_download_failed"],
+    ["image_build", "backend", "#16 1.0 Exception in thread \"main\" java.io.IOException: Downloading from https://invalid/gradle.zip failed: " + secretFixture + "\n" + failedGradle, "gradle_distribution_download_failed"],
+    ["image_build", "backend", "#16 1.0 java.net.UnknownHostException: " + secretFixture + "\n#16 1.0 \tat org.gradle.wrapper.Download.fetch(Source.java:1)\n" + failedGradle, "gradle_distribution_download_failed"],
+    ["image_build", "backend", "#16 1.0 Caused by: java.io.IOException: Server returned HTTP response code: 503 for URL: https://invalid/\n#16 1.0  at org.gradle.wrapper.Download.fetch(Source.java:1)\n" + failedGradle, "gradle_distribution_download_failed"],
+    ["image_build", "backend", "#16 1.1 Verification of Gradle distribution failed!\n" + failedGradle, "gradle_distribution_invalid"],
+    ["image_build", "backend", "#16 6.3   > Could not resolve all files for configuration ':compileClasspath'.\r\n" + failedGradle, "gradle_dependency_resolution_failed"],
+    ["image_build", "backend", "#16 8.3 /private/" + secretFixture + ".java:12: error: missing symbol\n" + failedGradle, "gradle_compile_failed"],
+    ["image_build", "backend", "#16 1.0 java.io.IOException: Downloading from https://invalid/gradle.zip failed: timeout\n#16 8.3 Test.java:4: error: missing symbol\n" + failedGradle, "gradle_compile_failed"],
+    ["image_build", "backend", "#9 8.3 /another/File.java:12: error: unrelated\n#16 1.0 Downloading https://invalid/gradle.zip\n" + failedGradle, "gradle_step_failed"],
+    ["image_build", "backend", "#16 8.3 /private/A.java:12: error: ignored in canceled vertex\n#16 CANCELED", "nonzero_exit"],
     ["image_build", "backend", "#12 0.5 E: Failed to fetch https://invalid/" + secretFixture, "apt_fetch_failed"],
     ["image_build", "backend", "#12 0.5 E: Version '21.0.13.1+2-1~22.04.1' for 'openjdk-21-jdk-headless' was not found", "jdk_version_not_found"],
     ["image_build", "backend", "#12 0.5 E: Unable to locate package openjdk-21-jdk-headless", "jdk_not_located"],
