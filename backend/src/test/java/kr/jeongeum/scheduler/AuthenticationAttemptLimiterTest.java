@@ -21,16 +21,16 @@ class AuthenticationAttemptLimiterTest {
     void loginFailuresExpireAndSuccessfulLoginResetsOnlyItsIdentifier() {
         MutableClock clock = new MutableClock();
         var limiter = new AuthenticationAttemptLimiter(clock);
-        for (int attempt = 0; attempt < 10; attempt++) { limiter.failedLogin("member-one"); }
-        ApiException blocked = assertThrows(ApiException.class, () -> limiter.beforeLogin("member-one"));
+        for (int attempt = 0; attempt < 10; attempt++) { reject(limiter, "member-one"); }
+        ApiException blocked = assertThrows(ApiException.class, () -> limiter.loginAttempt("member-one", () -> true));
         assertEquals(429, blocked.status());
-        assertDoesNotThrow(() -> limiter.beforeLogin("member-two"));
+        assertDoesNotThrow(() -> limiter.loginAttempt("member-two", () -> true));
         clock.advance(Duration.ofMinutes(10));
-        assertDoesNotThrow(() -> limiter.beforeLogin("member-one"));
-        for (int attempt = 0; attempt < 9; attempt++) { limiter.failedLogin("member-one"); }
-        limiter.successfulLogin("member-one");
-        limiter.failedLogin("member-one");
-        assertDoesNotThrow(() -> limiter.beforeLogin("member-one"));
+        assertDoesNotThrow(() -> limiter.loginAttempt("member-one", () -> true));
+        for (int attempt = 0; attempt < 9; attempt++) { reject(limiter, "member-one"); }
+        limiter.loginAttempt("member-one", () -> true);
+        reject(limiter, "member-one");
+        assertDoesNotThrow(() -> limiter.loginAttempt("member-one", () -> true));
     }
 
     @Test
@@ -44,10 +44,10 @@ class AuthenticationAttemptLimiterTest {
         assertDoesNotThrow(() -> limiter.beforeInvitation("synthetic-token"));
 
         var globalLimiter = new AuthenticationAttemptLimiter(clock);
-        for (int attempt = 0; attempt < 600; attempt++) { globalLimiter.beforeLogin("member-" + attempt); }
-        assertThrows(ApiException.class, () -> globalLimiter.beforeLogin("next-member"));
+        for (int attempt = 0; attempt < 600; attempt++) { globalLimiter.loginAttempt("member-" + attempt, () -> true); }
+        assertThrows(ApiException.class, () -> globalLimiter.loginAttempt("next-member", () -> true));
         clock.advance(Duration.ofMinutes(1));
-        assertDoesNotThrow(() -> globalLimiter.beforeLogin("next-member"));
+        assertDoesNotThrow(() -> globalLimiter.loginAttempt("next-member", () -> true));
     }
 
     @Test
@@ -74,6 +74,90 @@ class AuthenticationAttemptLimiterTest {
             for (var future : futures) { assertEquals(1, future.get(5, TimeUnit.SECONDS)); }
             assertEquals(2, limiter.passwordWork(() -> 2));
         }
+    }
+
+    @Test
+    void pendingVerificationReservesCapacityAndOperationalErrorsReturnIt() throws Exception {
+        var limiter = new AuthenticationAttemptLimiter(new MutableClock());
+        for (int i = 0; i < 9; i++) reject(limiter, "fixture");
+        CountDownLatch started = new CountDownLatch(1);
+        CountDownLatch finish = new CountDownLatch(1);
+        try (var worker = Executors.newSingleThreadExecutor()) {
+            var pending = worker.submit(() -> assertThrows(IllegalStateException.class,
+                    () -> limiter.loginAttempt("fixture", () -> {
+                        started.countDown();
+                        try {
+                            if (!finish.await(5, TimeUnit.SECONDS)) throw new AssertionError("release timeout");
+                        } catch (InterruptedException ex) {
+                            throw new AssertionError(ex);
+                        }
+                        throw new IllegalStateException("synthetic dependency failure");
+                    })));
+            try {
+                assertTrue(started.await(5, TimeUnit.SECONDS));
+                assertEquals(429, assertThrows(ApiException.class,
+                        () -> limiter.loginAttempt("fixture", () -> true)).status());
+                assertTrue(limiter.loginAttempt("another-member", () -> true));
+            } finally {
+                finish.countDown();
+            }
+            pending.get(5, TimeUnit.SECONDS);
+        }
+        assertTrue(limiter.loginAttempt("fixture", () -> true));
+    }
+
+    @Test
+    void expiredEntriesAreReclaimedAndInstancesHaveIndependentBudgets() {
+        var clock = new MutableClock();
+        var limiter = new AuthenticationAttemptLimiter(clock);
+        // Inspect entry count only. No identifiers or keys leave this synthetic fixture.
+        var entries = (java.util.Map<?, ?>) org.springframework.test.util.ReflectionTestUtils.getField(limiter, "buckets");
+        assertNotNull(entries);
+        for (int i = 0; i < 20; i++) reject(limiter, "fixture-" + i);
+        assertEquals(20, entries.size());
+        for (int i = 1; i < 10; i++) reject(limiter, "fixture-0");
+        assertEquals(429, assertThrows(ApiException.class,
+                () -> limiter.loginAttempt("fixture-0", () -> true)).status());
+        var freshInstance = new AuthenticationAttemptLimiter(clock);
+        assertTrue(freshInstance.loginAttempt("fixture-0", () -> true));
+        clock.advance(Duration.ofMinutes(10));
+        assertTrue(limiter.loginAttempt("fixture-0", () -> true));
+        assertTrue(entries.isEmpty());
+    }
+
+    @Test
+    void lateSuccessCannotResetFailuresFromANewWindow() throws Exception {
+        var clock = new MutableClock();
+        var limiter = new AuthenticationAttemptLimiter(clock);
+        CountDownLatch admitted = new CountDownLatch(1);
+        CountDownLatch finish = new CountDownLatch(1);
+        try (var worker = Executors.newSingleThreadExecutor()) {
+            var pending = worker.submit(() -> limiter.loginAttempt("fixture", () -> {
+                admitted.countDown();
+                try {
+                    return finish.await(5, TimeUnit.SECONDS);
+                } catch (InterruptedException ex) {
+                    throw new AssertionError(ex);
+                }
+            }));
+            try {
+                assertTrue(admitted.await(5, TimeUnit.SECONDS));
+                clock.advance(Duration.ofMinutes(10));
+                for (int i = 0; i < 10; i++) reject(limiter, "fixture");
+            } finally {
+                finish.countDown();
+            }
+            assertTrue(pending.get(5, TimeUnit.SECONDS));
+        }
+        assertEquals(429, assertThrows(ApiException.class,
+                () -> limiter.loginAttempt("fixture", () -> true)).status());
+    }
+
+    private static void reject(AuthenticationAttemptLimiter limiter, String id) {
+        ApiException failure = assertThrows(ApiException.class, () -> limiter.loginAttempt(id, () -> {
+            throw new ApiException(401, "INVALID_CREDENTIALS", "synthetic");
+        }));
+        assertEquals(401, failure.status());
     }
 
     private static final class MutableClock extends Clock {

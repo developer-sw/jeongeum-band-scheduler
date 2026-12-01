@@ -40,7 +40,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
-import org.springframework.session.SessionRepository;
+import org.springframework.session.jdbc.JdbcIndexedSessionRepository;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
@@ -60,6 +60,7 @@ class PersistentLoginIntegrationTest {
     @Container
     static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer(
             "postgres@sha256:3645570cccdfa447589da9f57dd740faa29b30938e861289a5574b6ca6b03826")
+            .withCommand("postgres", "-c", "shared_preload_libraries=pg_stat_statements")
             .withDatabaseName("persistent_login_test").withUsername("persistent_login_test")
             .withPassword(UUID.randomUUID().toString()).withStartupTimeout(Duration.ofMinutes(2));
 
@@ -74,7 +75,7 @@ class PersistentLoginIntegrationTest {
     @Autowired JdbcTemplate jdbc;
     @Autowired MemberRepository members;
     @Autowired PasswordEncoder passwords;
-    @Autowired SessionRepository<?> sessions;
+    @Autowired JdbcIndexedSessionRepository sessions;
     @Autowired ObjectMapper json;
 
     private String password;
@@ -110,7 +111,7 @@ class PersistentLoginIntegrationTest {
         Client client = new Client(port);
         var firstCsrf = client.get("/api/v1/auth/csrf");
         assertEquals(200, firstCsrf.statusCode());
-        // The configured lifetime also applies when the first CSRF session is created.
+        // Cookie persistence alone does not extend the server-side anonymous session.
         persistentCookie(firstCsrf);
         for (int repeat = 0; repeat < 2; repeat++) {
             var csrf = client.get("/api/v1/auth/csrf");
@@ -211,6 +212,28 @@ class PersistentLoginIntegrationTest {
     }
 
     @Test
+    void idleLoginScreenObtainsANewCsrfSessionAtSubmitAndPromotesIt() throws Exception {
+        Client visitor = new Client(port);
+        visitor.csrf();
+        String expired = decodeCookie(visitor.cookie());
+        ageSession(expired, Duration.ofMinutes(31), 1800);
+
+        // The UI requests a fresh token on submit, even if a previous visit obtained one.
+        JsonNode fresh = visitor.csrf();
+        String replacement = decodeCookie(visitor.cookie());
+        assertFalse(expired.equals(replacement));
+        assertNull(sessions.findById(expired));
+        var response = visitor.send("POST", "/api/v1/auth/login",
+                Map.of("loginId", member.loginId(), "password", password), fresh);
+        assertEquals(200, response.statusCode());
+        String authenticated = decodeCookie(persistentCookie(response));
+        assertFalse(authenticated.equals(replacement));
+        assertNull(sessions.findById(replacement));
+        assertPersistentMetadata(authenticated);
+        assertEquals(200, visitor.get("/api/v1/auth/me").statusCode());
+    }
+
+    @Test
     void loginUpgradesShortLegacyAnonymousSessionToNinetyDays() throws Exception {
         Client client = new Client(port);
         JsonNode csrf = client.csrf();
@@ -281,6 +304,74 @@ class PersistentLoginIntegrationTest {
             secondLogs = restarted.stop();
         }
         assertSafeProcessLogs(secondLogs, persistedCookie, persistedSessionId);
+    }
+
+    @Test
+    void anonymousReadsTokenIssuanceAndCleanupHaveMeasuredJdbcCosts() throws Exception {
+        jdbc.execute("CREATE EXTENSION IF NOT EXISTS pg_stat_statements");
+        var visitor = new Client(port);
+        jdbc.execute("SELECT pg_stat_statements_reset()");
+        assertEquals(200, visitor.get("/api/v1/health").statusCode());
+        assertError(visitor.get("/api/v1/auth/me"), 401, "AUTHENTICATION_REQUIRED");
+        reportSessionSql("publicReads");
+        assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM spring_session", Integer.class));
+
+        jdbc.execute("SELECT pg_stat_statements_reset()");
+        visitor.csrf();
+        reportSessionSql("firstCsrf");
+        jdbc.execute("SELECT pg_stat_statements_reset()");
+        visitor.csrf();
+        reportSessionSql("repeatCsrf");
+        assertEquals(1, jdbc.queryForObject("SELECT count(*) FROM spring_session", Integer.class));
+        int lifetime = jdbc.queryForObject("SELECT max_inactive_interval FROM spring_session", Integer.class);
+        System.out.println("SESSION_AUDIT anonymousSeconds=" + lifetime);
+        assertEquals(Duration.ofMinutes(30).toSeconds(), lifetime);
+
+        var signedIn = login(new Client(port));
+        ageSession(decodeCookie(visitor.cookie()), Duration.ofSeconds(lifetime + 1L), lifetime);
+        sessions.cleanUpExpiredSessions();
+        assertEquals(1, jdbc.queryForObject("SELECT count(*) FROM spring_session", Integer.class));
+        assertNotNull(sessions.findById(decodeCookie(signedIn.cookie())));
+        assertNull(sessions.findById(decodeCookie(visitor.cookie())));
+        assertEquals(0, jdbc.queryForObject("""
+                SELECT count(*) FROM spring_session_attributes a LEFT JOIN spring_session s
+                ON a.session_primary_id = s.primary_id WHERE s.primary_id IS NULL
+                """, Integer.class));
+    }
+
+    private void reportSessionSql(String scenario) {
+        // Read counters before issuing test-side queries against the session tables.
+        var counts = jdbc.queryForMap("""
+                SELECT coalesce(sum(calls) FILTER (WHERE query ~* '^SELECT'), 0) AS reads,
+                       coalesce(sum(calls) FILTER (WHERE query ~* '^(INSERT|UPDATE|DELETE)'), 0) AS writes
+                FROM pg_stat_statements WHERE query ~* '\\mspring_session(_attributes)?\\M'
+                  AND query NOT LIKE '%pg_stat_statements%'
+                """);
+        System.out.println("SESSION_AUDIT " + scenario + " reads=" + counts.get("reads") + " writes=" + counts.get("writes"));
+    }
+
+    @Test
+    void loginOutcomesAndLatencyStayWithinTheFixedWindowContract() throws Exception {
+        var visitor = new Client(port);
+        JsonNode token = visitor.csrf();
+        long started = System.nanoTime();
+        for (int i = 0; i < 10; i++) {
+            assertError(visitor.send("POST", "/api/v1/auth/login",
+                    Map.of("loginId", member.loginId(), "password", "synthetic-incorrect"), token), 401, "INVALID_CREDENTIALS");
+        }
+        long rejected = System.nanoTime();
+        assertError(visitor.send("POST", "/api/v1/auth/login",
+                Map.of("loginId", member.loginId(), "password", password), token), 429, "TOO_MANY_REQUESTS");
+        long limited = System.nanoTime();
+        Member other = members.insert("fixture-other", passwords.encode(password), "합성 회원", "MEMBER",
+                Instant.now()).orElseThrow();
+        long admitted = System.nanoTime();
+        assertEquals(200, visitor.send("POST", "/api/v1/auth/login",
+                Map.of("loginId", other.loginId(), "password", password), token).statusCode());
+        long finished = System.nanoTime();
+        System.out.printf(Locale.ROOT, "SESSION_AUDIT ok=1 invalid=10 limited=1 meanInvalidMs=%.2f limitedMs=%.2f okMs=%.2f%n",
+                (rejected - started) / 10_000_000.0, (limited - rejected) / 1_000_000.0,
+                (finished - admitted) / 1_000_000.0);
     }
 
     private Client login(Client client) throws Exception {

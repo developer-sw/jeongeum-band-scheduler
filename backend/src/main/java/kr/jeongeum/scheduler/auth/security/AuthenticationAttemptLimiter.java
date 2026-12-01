@@ -23,18 +23,34 @@ public class AuthenticationAttemptLimiter {
 
     public AuthenticationAttemptLimiter(Clock clock) { this.clock = clock; }
 
-    public synchronized void beforeLogin(String loginId) {
+    public <T> T loginAttempt(String loginId, Supplier<T> authenticate) {
+        String key = "login:" + InvitationTokens.digest(loginId);
+        Bucket attempt = reserveLogin(key);
+        boolean success = false;
+        boolean invalidCredentials = false;
+        try {
+            T result = authenticate.get();
+            success = true;
+            return result;
+        } catch (ApiException ex) {
+            invalidCredentials = "INVALID_CREDENTIALS".equals(ex.code());
+            throw ex;
+        } finally {
+            synchronized (this) {
+                attempt.pending--;
+                if (success) attempt.count = 0;
+                if (invalidCredentials) attempt.count++;
+                if (attempt.count == 0 && attempt.pending == 0) buckets.remove(key, attempt);
+            }
+        }
+    }
+
+    private synchronized Bucket reserveLogin(String key) {
         globalLimit();
-        Bucket bucket = bucket("login:" + InvitationTokens.digest(loginId));
-        if (bucket.count >= 10) { throw limited(); }
-    }
-
-    public synchronized void failedLogin(String loginId) {
-        bucket("login:" + InvitationTokens.digest(loginId)).count++;
-    }
-
-    public synchronized void successfulLogin(String loginId) {
-        buckets.remove("login:" + InvitationTokens.digest(loginId));
+        Bucket attempt = bucket(key);
+        if (attempt.count + attempt.pending >= 10) throw limited();
+        attempt.pending++;
+        return attempt;
     }
 
     public synchronized void beforeInvitation(String token) {
@@ -76,6 +92,7 @@ public class AuthenticationAttemptLimiter {
     private static final class Bucket {
         final Instant start;
         int count;
+        int pending;
         Bucket(Instant start) { this.start = start; }
     }
 }
