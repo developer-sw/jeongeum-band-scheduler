@@ -139,6 +139,12 @@ BACKEND_IMAGE=ghcr.io/developer-sw/jeongeum-band-scheduler/backend@sha256:<검�
 
 공개 범위 보완은 별도 브랜치에서 회귀 검사·CI·main 반영 후 명시적으로 `visibility=public`을 선택해 실제 발행과 최종 artifact를 확인한다. 첫 실행의 원본 candidate/태그와 공개 범위 검사 실패를 보존하고 성공으로 덮어 기록하지 않는다. 이후 서버/도메인 준비·외부 암호화 백업/복원·새 운영 origin/기기 구독·worker 단계별 활성화와 실제 운영 검증을 진행한다. 실제 개발 DB 이전·서버 구매·배포는 이번 이미지 발행에 포함하지 않는다.
 
+## Backend 직접 Buildx 실패 해석
+
+Ubuntu 인덱스와 deb 파일 취득 실패는 각각 `apt_index_failed`, `apt_package_download_failed`로 구분한다. 현재 [Backend Dockerfile과 무캐시 비교 기록](PRODUCTION_CONTAINERS.md)은 앱 이미지 조립 중의 APT 호출을 모두 제거했다.
+
+`gradle_distribution_download_failed`는 Wrapper 배포본 전송 오류, `gradle_distribution_invalid`는 배포본 무결성 오류다. `gradle_dependency_resolution_failed`는 의존성 해석 실패를, `gradle_compile_failed`는 Java 컴파일러의 파일·행 오류를 뜻한다. Gradle 분류에는 종료한 Buildx vertex의 번호와 그 vertex가 출력한 진단을 사용한다. 해당 RUN의 실패만 확인되면 `gradle_step_failed`, 실패한 명령도 식별되지 않으면 `nonzero_exit`를 기록한다. 수집하는 stderr 꼬리는 16 KiB로 제한되므로 긴 출력의 앞부분에 있던 증거는 유실될 수 있다. 공개 로그에는 기존 phase/component/operation/exit 및 고정 분류만 남는다.
+
 ## rc.9 준비 실패 조사와 진단 로그
 
 같은 main `4afd0962`에서 [CI의 합성 HTTPS 검사 58개](https://github.com/developer-sw/jeongeum-band-scheduler/actions/runs/46419614583/job/141851073275)는 178초에 통과했다. [공식 발행의 두 시도](https://github.com/developer-sw/jeongeum-band-scheduler/actions/runs/46422640876)는 준비 명령 시작 후 각각 약 120초와 154초에 `RELEASE_PROCESS_FAILED`로 끝났다. 세 job 모두 runner 2.338.2, Ubuntu 24.04 이미지 20261122.23을 사용했다. CI는 Compose로 이미지를 빌드한 뒤 QA를 실행한다. 발행 준비는 구성 요소별 Buildx 빌드, 이미지 검사, 같은 QA의 `-SkipBuild` 실행, 재검사와 선택한 이미지의 tar 저장까지 수행한다. 성공한 CI로 발행 경로 전체를 검증할 수는 없다.

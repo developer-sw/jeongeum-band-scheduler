@@ -445,14 +445,40 @@ const operations = new Set([
   "synthetic_qa", "archive_save", "registry_login", "archive_load", "sha_tag", "sha_push", "digest_pull", "version_promote",
 ]);
 
+function gradleBuildClassification(stderr) {
+  // Plain Buildx output can interleave RUNs. Bind evidence to the failed bootJar vertex.
+  const failure = /^#(\d+) ERROR: process "[^\r\n]*\.\/gradlew [^\r\n]*\bbootJar\b[^\r\n]*" did not complete successfully: exit code: \d+\r?$/m.exec(stderr);
+  if (!failure) return "nonzero_exit";
+  const prefix = new RegExp("^#" + failure[1] + " [\\d.]+[ \\t]+(.*)$");
+  const details = [];
+  for (const line of stderr.split(/\r?\n/)) {
+    const match = prefix.exec(line);
+    if (match) details.push(match[1]);
+  }
+  const log = details.join("\n");
+  // A wrapper download can recover on retry before a later Gradle task actually fails.
+  if (/^.+\.java:\d+: error:/m.test(log)) return "gradle_compile_failed";
+  if (/^>+ Could not resolve all (?:files|artifacts|dependencies) for configuration\b/m.test(log)) return "gradle_dependency_resolution_failed";
+  if (/^(?:Exception in thread "main" java\.lang\.RuntimeException: )?Verification of Gradle distribution failed!\s*$/m.test(log)) return "gradle_distribution_invalid";
+  const downloadFailed = /^(?:Exception in thread "main" |Caused by: )?java\.io\.IOException: Downloading from https?:\/\/\S+ failed\b/m;
+  const networkError = /^(?:Exception in thread "main" |Caused by: )?(?:java\.net\.(?:UnknownHost|Connect|SocketTimeout)Exception:|javax\.net\.ssl\.SSLHandshakeException:|java\.io\.IOException: Server returned HTTP response code: \d{3} for URL:)/m;
+  if (downloadFailed.test(log) || (/^at org\.gradle\.wrapper\./m.test(log) && networkError.test(log))) {
+    return "gradle_distribution_download_failed";
+  }
+  return "gradle_step_failed";
+}
+
 // Match complete diagnostic lines in bounded private output only. Warnings and
 // Dockerfile command echoes are not evidence of the cause of a failed build.
 function exitClassification(operation, component, stdout, stderr) {
   if (operation === "image_build" && component === "backend") {
+    if (/^(?:(?:#\d+ )?[\d.]+ )?E: (?:Failed to fetch https?:\/\/\S+\/dists\/\S+[^\r\n]*|Some index files failed to download\.[^\r\n]*)\r?$/m.test(stderr)) return "apt_index_failed";
+    if (/^(?:(?:#\d+ )?[\d.]+ )?E: Failed to fetch https?:\/\/\S+\.deb(?:[ \t][^\r\n]*)?\r?$/m.test(stderr)) return "apt_package_download_failed";
     if (/^(?:(?:#\d+ )?[\d.]+ )?E: Failed to fetch https?:\/\/[^\r\n]+$/m.test(stderr)) return "apt_fetch_failed";
     if (/^(?:(?:#\d+ )?[\d.]+ )?E: Unable to correct problems, you have held broken packages\.\r?$/m.test(stderr)) return "apt_dependencies_unsatisfied";
     if (/^(?:(?:#\d+ )?[\d.]+ )?E: Version '21(?:\.\d+){1,4}\+\d+-\d+~22\.04\.\d+' for 'openjdk-21-jdk-headless' was not found\r?$/m.test(stderr)) return "jdk_version_not_found";
     if (/^(?:(?:#\d+ )?[\d.]+ )?E: Unable to locate package openjdk-21-jdk-headless\r?$/m.test(stderr)) return "jdk_not_located";
+    return gradleBuildClassification(stderr);
   }
   if (operation === "synthetic_qa") {
     if (/^Production QA failed: QA_HTTP_PHASE_FAILED\. See the private QA directory\.\r?$/m.test(stdout)) return "qa_http_failed";

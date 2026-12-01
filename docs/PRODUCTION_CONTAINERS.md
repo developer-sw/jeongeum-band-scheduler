@@ -1,5 +1,37 @@
 # 운영 컨테이너 구현과 합성 통합 검증
 
+## Backend 빌드 재현성 검증 — rc.10 준비 후속
+
+[기준 main CI](https://github.com/developer-sw/jeongeum-band-scheduler/actions/runs/46658025726)는 `1000d50`에서 7개 작업을 모두 통과했다. 같은 소스의 [공식 미발행 준비](https://github.com/developer-sw/jeongeum-band-scheduler/actions/runs/46661058852)는 직접 Buildx로 Backend 이미지를 만드는 중 exit 1, `nonzero_exit`로 끝났다. 합성 QA와 후보 아카이브 생성은 그 뒤 단계다. 이 기록으로는 APT 인덱스, 패키지 다운로드, Gradle 배포본·의존성 다운로드, 컴파일 중 어느 단계에서 실패했는지 확정할 수 없다.
+
+### 고정한 도구 체인
+
+| 단계 | 공식 `eclipse-temurin` 태그 | OCI 인덱스 SHA-256 | linux/amd64 manifest SHA-256 |
+|---|---|---|---|
+| 빌드 | `21.0.13.1_2-jdk-jammy` | `d8f38a1b0dd10ea48bfdd161614157d29ef6154ca86371446dcd54cadcda8faf` | `7b175f5978be1490586b15feee7e1ae02bf683435ff0d5ecad2f0449938ea604` |
+| 실행 | `21.0.13.1_2-jre-jammy` | `cdbc48132dd37b9e65cfccf2417c5668ac75046c4168af5486526eb9788f0e8f` | `04bcffe1d3d31b0829c827e2c5c30c82f1768e16eae880d11961910c33db7456` |
+
+amd64 manifest의 출처는 Adoptium 커밋 `096c19a394b8260a6e096b2a5766adbb13ed4ce1`이다. 공급자의 amd64 JDK 아카이브 SHA-256 `bb8a93f9ae6e7a693b2b721e85dbeff26ae1a77447985a8d7afcdd9c7cf6222e`와 detached PGP 서명을 독립적으로 확인했다. 서명 키 지문은 `3B04D753C9050D9A5D343F39843C48A565F8F04B`다. 아카이브의 `bin/javac`, `bin/java`, `lib/modules`는 고정 이미지에서 읽은 각 파일과 SHA-256이 같았다. `javac -version`은 21.0.13.1, JVM은 Temurin 21.0.13.1+2-LTS다. [공급자 Dockerfile](https://github.com/adoptium/containers/blob/096c19a394b8260a6e096b2a5766adbb13ed4ce1/21/jdk/ubuntu/jammy/Dockerfile) · [JDK 배포본과 서명](https://github.com/adoptium/temurin21-binaries/releases/tag/jdk-21.0.13.1%2B2)
+
+기존 builder는 Temurin JRE 위에 Ubuntu JDK를 APT로 설치했다. 새 builder는 JDK를 이미지로 고정한다. 실행 단계의 고정 JRE에는 헬스체크용 `curl`과 `libcurl4`가 이미 있다. 기존 캐시 빌드와 새 이미지에서 두 패키지 모두 `7.81.0-1ubuntu1.30`을 확인했다. 따라서 런타임 APT 갱신·재시도도 필요하지 않으며, 네트워크를 차단한 RUN에서 curl 실행과 UID/GID 10001 생성을 확인한다. 후속 OS 패키지 보안 수정은 JRE digest 갱신 시 점검한다.
+
+### 격리 비교 결과
+
+동일 앱 소스, Docker Desktop Linux 엔진, Buildx `linux/amd64` 기준이다. 무캐시 행마다 새 `docker-container` builder를 하나씩 사용했다. 각 Gradle 캐시 마운트도 최초에 비어 있었다. 시간은 builder 등록 직후 Buildx 호출부터 이미지 로드 또는 실패까지다. 호스트와 네트워크는 공유했고 다른 검증도 진행 중이어서 성능 기준선으로 쓰기에는 표본이 작다.
+
+| Dockerfile | 캐시 조건 | 결과 | 경과 |
+|---|---|---|---:|
+| 기존 | 새 builder, `--no-cache` | 패키지 목록 해석 후 JDK·JRE 등 Ubuntu deb 다운로드 연결 실패, APT exit 100 | 372.31초 |
+| 기존 | 기존 builder, `bootJar` 레이어 적중 | 비교용 JAR 확보 | 1.70초 |
+| 신규 | 첫 번째 새 builder, `--no-cache` | 성공 | 100.85초 |
+| 신규 | 두 번째 새 builder, `--no-cache` | 성공 | 88.89초 |
+
+성공한 세 JAR의 SHA-256은 모두 `f0b603f71ca8f4db80c404737b6d8ffa1e86c1391eefdea6e2acd0e436348caf`였다. ZIP의 일반 파일 446개를 경로와 내용 해시로 대조했다. 앱 클래스 239개, 중첩 라이브러리 86개를 포함하며, Flyway V1–V13은 저장소 SQL 원본과도 일치했다. 신규 이미지로 합성 HTTPS·API, 세션 보존 재시작, 별도 DB 복원을 포함한 58개 검사를 통과했다. 이전 구조의 로컬 APT 실패는 직접 확인했고, 과거 원격 Prepare의 세부 원인은 미확정이다. 레지스트리와 Gradle 배포·의존성 저장소의 가용성은 여전히 빌드에 영향을 준다.
+
+반복하려면 비어 있는 새 이름으로 `docker buildx create --driver docker-container --name <trial>` 후 `docker buildx build --builder <trial> --no-cache --platform linux/amd64 --progress plain --load -t jeongeum-backend:<trial> backend`를 실행한다. 기존 구조는 기준 커밋에서 꺼낸 Dockerfile을 `-f`로 지정하고 앱 소스와 컨텍스트를 동일하게 둔다. 컨테이너의 `/opt/app/app.jar`를 추출해 비교한 뒤 해당 시험 builder만 정리한다. 기존 builder의 `--no-cache`만으로는 Gradle cache mount가 비워지지 않는다.
+
+Frontend의 `cross-spawn`, `minimatch`, `zod` 개발 의존성과 Next·npm 번들 사본은 별도 유지보수 대상이다. 이전 rc.10 조사 기록에는 운영 npm 의존성 감사 0건과 개발 포함 11건이 구분돼 있다. 후속 공식 후보에서 번들 버전과 실제 사용 경로를 다시 대조한다.
+
 ## 2026-11-23 Java 21 빌드와 실행 이미지 갱신
 
 예약 검증 PR #45의 합성 컨테이너 검사는 APT에서 기존 빌드용 고정 버전 `21.0.13.0.3+1-1~22.04.1`을 찾지 못해 `QA_BUILD_JDK_REVISION_UNAVAILABLE`로 종료됐다. 새 베이스에서 `apt-get update` 후 `apt-cache policy openjdk-21-jdk-headless`와 정확한 버전의 설치 모의 실행을 확인했다. Jammy 저장소가 제공하는 `21.0.13.1+2-1~22.04.1`을 고정한다. [기존 CI 로그](https://github.com/developer-sw/jeongeum-band-scheduler/actions/runs/45058508960/job/137318985695) · [Ubuntu 보안 공지 USN-9156-1](https://ubuntu.com/security/notices/USN-9156-1)
@@ -50,7 +82,7 @@ QA 실행기는 `compose build`의 비정상 exit에서만 captured stdout/stder
 
 개발 `compose.yaml`과 Start-Backend/Frontend는 바꾸지 않는다. 기반 이미지는 버전과 공개 manifest digest를 고정하고 실제 비밀값 없이 빌드한다. 앱에는 실행 시 `/run/secrets` 파일만 선택적으로 제공하며 Frontend/Caddy에는 DB·VAPID 비밀 파일을 주지 않는다. Backend entrypoint가 secret 파일을 프로세스 환경으로 읽지만 값은 argv·이미지·로그에 쓰지 않는다.
 
-Backend의 Linux builder는 고정 Temurin JRE 기반에서 Ubuntu 서명 검증 저장소의 `openjdk-21-jdk-headless`를 정확한 버전으로 설치한다. 공식 JDK 이미지의 대용량 레이어 전송이 반복 정체되어 선택한 경로이며, 최종 실행 환경에는 Dockerfile에 고정한 Temurin JRE를 사용한다. 고정 APT 버전이 저장소에서 사라지면 빌드가 실패하므로 갱신 시 APT 조회, 캐시 없는 빌드와 최종 JRE 실행을 다시 확인한다. Gradle 다운로드 시간 제한·재시도 조정은 Docker builder 안의 복사본에 적용하며 저장소 wrapper의 배포 URL·checksum을 유지한다.
+Backend는 위 표의 JDK와 JRE digest를 사용한다. Gradle의 기존 배포 URL·checksum, 의존성 lock, 컨테이너 내부의 제한된 다운로드 재시도 설정을 사용한다.
 
 PostgreSQL 관리 암호와 앱 암호를 분리한다. init 스크립트는 이미 초기화된 볼륨에서는 재실행되지 않으므로 파일 변경만으로 기존 DB 암호가 회전하지 않는다. Java·Next·Caddy root filesystem은 read-only이며 필요한 `/tmp`, Next cache와 DB/인증서 볼륨만 쓰기를 허용한다. health 명령의 curl/Node/wget은 각 이미지에 실제로 포함한다.
 
