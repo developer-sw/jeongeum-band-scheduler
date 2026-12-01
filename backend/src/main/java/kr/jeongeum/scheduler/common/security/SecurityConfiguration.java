@@ -96,8 +96,12 @@ public class SecurityConfiguration {
     CsrfTokenRepository csrfTokenRepository(JdbcTemplate jdbc) { return new JdbcSessionCsrfTokenRepository(jdbc); }
 
     @Bean
-    SessionRepositoryCustomizer<JdbcIndexedSessionRepository> persistSessionBeforeCsrfInitialization() {
-        return repository -> repository.setFlushMode(FlushMode.IMMEDIATE);
+    SessionRepositoryCustomizer<JdbcIndexedSessionRepository> configureNewJdbcSessions() {
+        return repository -> {
+            // Login promotes the rotated session to the configured member lifetime.
+            repository.setDefaultMaxInactiveInterval(Duration.ofMinutes(30));
+            repository.setFlushMode(FlushMode.IMMEDIATE);
+        };
     }
 
     @Bean
