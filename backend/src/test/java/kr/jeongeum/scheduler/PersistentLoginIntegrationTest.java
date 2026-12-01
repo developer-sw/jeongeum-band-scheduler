@@ -212,6 +212,28 @@ class PersistentLoginIntegrationTest {
     }
 
     @Test
+    void idleLoginScreenObtainsANewCsrfSessionAtSubmitAndPromotesIt() throws Exception {
+        Client visitor = new Client(port);
+        visitor.csrf();
+        String expired = decodeCookie(visitor.cookie());
+        ageSession(expired, Duration.ofMinutes(31), 1800);
+
+        // The UI requests a fresh token on submit, even if a previous visit obtained one.
+        JsonNode fresh = visitor.csrf();
+        String replacement = decodeCookie(visitor.cookie());
+        assertFalse(expired.equals(replacement));
+        assertNull(sessions.findById(expired));
+        var response = visitor.send("POST", "/api/v1/auth/login",
+                Map.of("loginId", member.loginId(), "password", password), fresh);
+        assertEquals(200, response.statusCode());
+        String authenticated = decodeCookie(persistentCookie(response));
+        assertFalse(authenticated.equals(replacement));
+        assertNull(sessions.findById(replacement));
+        assertPersistentMetadata(authenticated);
+        assertEquals(200, visitor.get("/api/v1/auth/me").statusCode());
+    }
+
+    @Test
     void loginUpgradesShortLegacyAnonymousSessionToNinetyDays() throws Exception {
         Client client = new Client(port);
         JsonNode csrf = client.csrf();

@@ -8,7 +8,7 @@ $tokens = $null
 $parseErrors = $null
 $sourceAst = [Management.Automation.Language.Parser]::ParseFile($sourcePath, [ref]$tokens, [ref]$parseErrors)
 if ($parseErrors.Count) { throw 'QA_EXPORT_SOURCE_PARSE_FAILED' }
-foreach ($name in @('Assert-QaResultPath', 'Write-QaResultExport', 'Assert-QaFlywayHistory', 'Assert-QaTimeBlockMapping', 'Get-QaProcessExitFailureCode')) {
+foreach ($name in @('Assert-QaResultPath', 'Write-QaResultExport', 'Assert-QaFlywayHistory', 'Assert-QaTimeBlockMapping', 'Get-QaGradleFailureCode', 'Get-QaProcessExitFailureCode')) {
     $definition = $sourceAst.Find({ param($item) $item -is [Management.Automation.Language.FunctionDefinitionAst] -and $item.Name -ceq $name }, $true)
     if ($null -eq $definition) { throw 'QA_EXPORT_FUNCTION_MISSING' }
     . ([scriptblock]::Create($definition.Extent.Text))
@@ -73,6 +73,21 @@ try {
     Assert-FailureCode 'root_diagnostic_precedes_target_on_other_stream' @{ ImageBuild = $true; StandardError = 'target backend: failed to solve: process "/bin/sh -c apt-get update" failed'; StandardOutput = '12.35 E: Unable to correct problems, you have held broken packages.' } 'QA_BUILD_APT_DEPENDENCIES_UNSATISFIED'
     Assert-FailureCode 'jdk_install_target' @{ ImageBuild = $true; StandardError = 'target backend: failed to solve: process "/bin/sh -c apt-get install openjdk-21-jdk-headless=example && ln -s ..." failed' } 'QA_BUILD_BACKEND_JDK_INSTALL_STEP_FAILED'
     Assert-FailureCode 'runtime_setup_target' @{ ImageBuild = $true; StandardError = 'target backend: failed to solve: process "/bin/sh -c apt-get install -y curl && groupadd ..." failed' } 'QA_BUILD_BACKEND_RUNTIME_SETUP_STEP_FAILED'
+    $gradleTarget = 'target backend: failed to solve: process "/bin/sh -c ./gradlew bootJar" failed'
+    $gradleStep = '#28 [backend builder 7/7] RUN ./gradlew --no-daemon bootJar'
+    foreach ($case in @(
+        @("Could not GET 'https://example.invalid/$secretSentinel'. Received status code 429 from server", 'QA_GRADLE_HTTP_RATE_LIMITED'),
+        @("java.io.IOException: Server returned HTTP response code: 503 for URL: $secretSentinel", 'QA_GRADLE_HTTP_SERVER_ERROR'),
+        @("java.io.IOException: Server returned HTTP response code: 403 for URL: $secretSentinel", 'QA_GRADLE_HTTP_DENIED'),
+        @("java.net.UnknownHostException: $secretSentinel", 'QA_GRADLE_DOWNLOAD_IO_FAILED'),
+        @('Verification of Gradle distribution failed!', 'QA_GRADLE_DISTRIBUTION_INVALID'),
+        @("Example.java:17: error: $secretSentinel", 'QA_GRADLE_COMPILE_ERROR'),
+        @('Cannot find a Java installation matching the requested specification', 'QA_GRADLE_TOOLCHAIN_UNAVAILABLE'),
+        @("Could not resolve all files for configuration '$secretSentinel'.", 'QA_GRADLE_DEPENDENCY_UNRESOLVED')
+    )) {
+        Assert-FailureCode $case[1] @{ ImageBuild = $true; StandardOutput = "$gradleStep`n#28 5.1 $($case[0])"; StandardError = $gradleTarget } $case[1]
+    }
+    Assert-FailureCode 'unrelated_step_is_not_gradle_evidence' @{ ImageBuild = $true; StandardOutput = "$gradleStep`n#27 5.1 java.net.UnknownHostException: $secretSentinel"; StandardError = $gradleTarget } 'QA_BUILD_BACKEND_GRADLE_STEP_FAILED'
     $history = ((1..13 | ForEach-Object { "${_}:true" }) -join ',')
     Assert-QaFlywayHistory -Actual $history
     Assert-Check 'all_thirteen_migrations_succeeded' $true

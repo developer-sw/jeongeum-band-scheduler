@@ -125,6 +125,34 @@ class AuthenticationAttemptLimiterTest {
         assertTrue(entries.isEmpty());
     }
 
+    @Test
+    void lateSuccessCannotResetFailuresFromANewWindow() throws Exception {
+        var clock = new MutableClock();
+        var limiter = new AuthenticationAttemptLimiter(clock);
+        CountDownLatch admitted = new CountDownLatch(1);
+        CountDownLatch finish = new CountDownLatch(1);
+        try (var worker = Executors.newSingleThreadExecutor()) {
+            var pending = worker.submit(() -> limiter.loginAttempt("fixture", () -> {
+                admitted.countDown();
+                try {
+                    return finish.await(5, TimeUnit.SECONDS);
+                } catch (InterruptedException ex) {
+                    throw new AssertionError(ex);
+                }
+            }));
+            try {
+                assertTrue(admitted.await(5, TimeUnit.SECONDS));
+                clock.advance(Duration.ofMinutes(10));
+                for (int i = 0; i < 10; i++) reject(limiter, "fixture");
+            } finally {
+                finish.countDown();
+            }
+            assertTrue(pending.get(5, TimeUnit.SECONDS));
+        }
+        assertEquals(429, assertThrows(ApiException.class,
+                () -> limiter.loginAttempt("fixture", () -> true)).status());
+    }
+
     private static void reject(AuthenticationAttemptLimiter limiter, String id) {
         ApiException failure = assertThrows(ApiException.class, () -> limiter.loginAttempt(id, () -> {
             throw new ApiException(401, "INVALID_CREDENTIALS", "synthetic");

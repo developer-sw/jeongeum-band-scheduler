@@ -120,6 +120,30 @@ function Assert-QaScope {
     }
 }
 
+function Get-QaGradleFailureCode {
+    param([string[]]$Streams)
+    # Compose interleaves targets. Use only diagnostics from the Backend Gradle RUN.
+    $log = $Streams -join [Environment]::NewLine
+    $step = [regex]::Match($log, '(?m)^#(\d+) \[backend [^\]]+\] RUN [^\r\n]*\./gradlew [^\r\n]*bootJar\b')
+    if ($step.Success) {
+        $prefix = '(?m)^#' + $step.Groups[1].Value + ' [\d.]+[ \t]+'
+        $signals = [ordered]@{
+            QA_GRADLE_HTTP_RATE_LIMITED = '(?:.*Received status code 429 from server|.*Server returned HTTP response code: 429 for URL:)'
+            QA_GRADLE_HTTP_SERVER_ERROR = '(?:.*Received status code 5\d\d from server|.*Server returned HTTP response code: 5\d\d for URL:)'
+            QA_GRADLE_HTTP_DENIED = '(?:.*Received status code 40[13] from server|.*Server returned HTTP response code: 40[13] for URL:)'
+            QA_GRADLE_DOWNLOAD_IO_FAILED = '(?:.*(?:UnknownHostException|SocketTimeoutException|SSLHandshakeException):|.*Could not (?:GET|HEAD) ''https?://)'
+            QA_GRADLE_DISTRIBUTION_INVALID = '.*Verification of Gradle distribution failed!'
+            QA_GRADLE_COMPILE_ERROR = '.*\.java:\d+: error:'
+            QA_GRADLE_TOOLCHAIN_UNAVAILABLE = '.*Cannot find a Java installation .*matching'
+            QA_GRADLE_DEPENDENCY_UNRESOLVED = '.*Could not resolve all (?:files|artifacts|dependencies) for configuration '
+        }
+        foreach ($signal in $signals.GetEnumerator()) {
+            if ($log -cmatch ($prefix + $signal.Value)) { return $signal.Key }
+        }
+    }
+    return 'QA_BUILD_BACKEND_GRADLE_STEP_FAILED'
+}
+
 function Get-QaProcessExitFailureCode {
     param([switch]$ImageBuild, [AllowNull()] [object]$StandardOutput, [AllowNull()] [object]$StandardError)
     if (-not $ImageBuild) { return 'QA_PROCESS_EXIT_FAILED' }
@@ -148,7 +172,7 @@ function Get-QaProcessExitFailureCode {
                 if ($detail -cmatch '^process .*apt-get .*openjdk-21-jdk-headless=') { return 'QA_BUILD_BACKEND_JDK_INSTALL_STEP_FAILED' }
                 if ($detail -cmatch '^process .*apt-get .*install [^"]*curl ') { return 'QA_BUILD_BACKEND_RUNTIME_SETUP_STEP_FAILED' }
                 if ($detail -cmatch '^process .*apt-get ') { return 'QA_BUILD_BACKEND_APT_STEP_FAILED' }
-                if ($detail -cmatch '^process .*gradlew ') { return 'QA_BUILD_BACKEND_GRADLE_STEP_FAILED' }
+                if ($detail -cmatch '^process .*gradlew ') { return (Get-QaGradleFailureCode -Streams $streams) }
                 return 'QA_BUILD_BACKEND_FAILED'
             }
             if ($target -ceq 'frontend') {
