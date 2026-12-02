@@ -1019,6 +1019,29 @@ class RecurringAssignmentIntegrationTest {
     }
 
     @Test
+    void mixedReadinessAndFullyOpenRangeReturnTheSameScheduleAtTheSameInstant() throws Exception {
+        Person member = person("MEMBER");
+        success(createReservation(member.client(), personal(TODAY, "B01", "DRUMS")), 201);
+        LocalDate end = TODAY.plusDays(3);
+        String path = "/api/v1/schedule?from=" + TODAY + "&to=" + end;
+        // Establish the reference using the former per-date opening path.
+        for (LocalDate date = TODAY; !date.isAfter(end); date = date.plusDays(1)) {
+            assertTrue(opening.prepareDate(date));
+        }
+        JsonNode reference = success(member.client().get(path), 200);
+        Map<String, String> ledger = snapshots("reservations", "reservation_assets", "quota_entries", "reservation_operations");
+        assertEquals(1, jdbc.update("UPDATE booking_days SET recurring_prepared=false WHERE reservation_date=?", TODAY));
+        assertEquals(1, jdbc.update("UPDATE booking_days SET status='PREPARING',opened_at=NULL WHERE reservation_date=?", TODAY.plusDays(1)));
+        assertEquals(1, jdbc.update("DELETE FROM booking_days WHERE reservation_date=?", end));
+
+        assertEquals(reference, success(member.client().get(path), 200));
+        assertEquals(4, jdbc.queryForObject("SELECT count(*) FROM booking_days WHERE reservation_date BETWEEN ? AND ? AND status='OPEN' AND recurring_prepared",
+                Integer.class, TODAY, end));
+        assertEquals(reference, success(member.client().get(path), 200));
+        assertEquals(ledger, snapshots(ledger.keySet().toArray(String[]::new)));
+    }
+
+    @Test
     void prepareLegacyOpenDateKeepsManualReservationAndItsClaimsAndQuotaUnchanged() throws Exception {
         Person member = person("MEMBER");
         JsonNode booking = success(createReservation(member.client(), personal(TODAY, "B01", "DRUMS")), 201);
