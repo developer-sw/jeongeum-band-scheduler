@@ -13,6 +13,7 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.Timestamp;
@@ -22,6 +23,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.HashMap;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -1039,6 +1041,8 @@ class RecurringAssignmentIntegrationTest {
                 Integer.class, TODAY, end));
         assertEquals(reference, success(member.client().get(path), 200));
         assertEquals(ledger, snapshots(ledger.keySet().toArray(String[]::new)));
+        System.out.println("SYNTHETIC_SCHEDULE_SHA256=" + HexFormat.of().formatHex(
+                MessageDigest.getInstance("SHA-256").digest(json.writeValueAsBytes(reference))));
     }
 
     @Test
