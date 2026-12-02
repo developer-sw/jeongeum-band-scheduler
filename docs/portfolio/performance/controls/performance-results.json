@@ -1,0 +1,4076 @@
+{
+  "environment": {
+    "commit": "bd1574b6d3b0b84f9b5368409bfc33db0f53ad89",
+    "appTree": "e9f63464c9152af508b14b8bdba644683f768315",
+    "baselineReference": "bd1574b6d3b0b84f9b5368409bfc33db0f53ad89",
+    "seed": 52001,
+    "date": "2026-12-02",
+    "mode": "controls",
+    "host": {
+      "os": "win32",
+      "release": "10.0.26200",
+      "cpu": "Intel(R) Core(TM) Ultra 9 285H",
+      "logicalCPUs": 16,
+      "memoryBytes": 33685622784,
+      "node": "v24.18.0",
+      "generator": "Windows/Docker host, IPv4 loopback, direct HTTP to Backend"
+    },
+    "engine": {
+      "Version": "29.9.3",
+      "Os": "linux",
+      "Arch": "amd64",
+      "KernelVersion": "6.18.33.2-microsoft-standard-WSL2"
+    },
+    "backend": {
+      "imageId": "sha256:c2285eed73af0943341647fc9cfc149b81550e6ab73ebbb1135be03a2ac9d04e",
+      "manifestDigests": [
+        "jeongeum-performance-backend@sha256:c2285eed73af0943341647fc9cfc149b81550e6ab73ebbb1135be03a2ac9d04e"
+      ],
+      "jvm": "-XX:MaxRAMPercentage=50.0 -XX:+ExitOnOutOfMemoryError -javaagent:/tmp-probe/pool-probe.jar=/tmp/pool.tsv",
+      "cpus": 1.25,
+      "memoryMiB": 1280,
+      "pool": 5,
+      "waitMs": 5000,
+      "runtime": "VM settings:\n    Max. Heap Size (Estimated): 618.69M\n    Using VM: OpenJDK 64-Bit Server VM\n\nopenjdk version \"21.0.13.1\" 2026-11-17 LTS\nOpenJDK Runtime Environment Temurin-21.0.13.1+2 (build 21.0.13.1+2-LTS)\nOpenJDK 64-Bit Server VM Temurin-21.0.13.1+2 (build 21.0.13.1+2-LTS, mixed mode, sharing)"
+    },
+    "postgres": {
+      "ref": "postgres:17.11-bookworm@sha256:3645570cccdfa447589da9f57dd740faa29b30938e861289a5574b6ca6b03826",
+      "imageId": "sha256:3645570cccdfa447589da9f57dd740faa29b30938e861289a5574b6ca6b03826",
+      "cpus": 0.75,
+      "memoryMiB": 768,
+      "settings": {
+        "effective_cache_size": "524288 8kB",
+        "max_connections": "100",
+        "pg_stat_statements.track": "top",
+        "server_version": "17.11 (Debian 17.11-1.pgdg12+2)",
+        "shared_buffers": "16384 8kB",
+        "shared_preload_libraries": "pg_stat_statements",
+        "work_mem": "4096 kB"
+      }
+    },
+    "baseline": {
+      "violations": {
+        "wrong_claim_count": 0,
+        "double_claim": 0,
+        "wrong_daily_quota": 0,
+        "wrong_reservation_ledger": 0
+      },
+      "reservations": 190,
+      "personal": 144,
+      "team": 34,
+      "canceled": 6,
+      "replaced": 6,
+      "operations": 197,
+      "claims": 348,
+      "quota": 202,
+      "idempotency": 102,
+      "notices": 208,
+      "jobs": 100,
+      "fixed": 4,
+      "reservation_hash": "bd08d73007c839bd16d7047778970eaa",
+      "claim_hash": "af23c913745d23c6258841c1ed9a35dc",
+      "ledger_hash": "8580bf6d53a97b8ad5adf2bc041d806d",
+      "upcoming_occupied_slots": 88,
+      "upcoming_open_days": 31
+    }
+  },
+  "completion": {
+    "completed": true,
+    "trials": 36,
+    "invariantChecks": {
+      "wrong_claim_count": 0,
+      "double_claim": 0,
+      "wrong_daily_quota": 0,
+      "wrong_reservation_ledger": 0
+    },
+    "checksums": {
+      "environment.json": "52d17493abdabb901e358456e7746d2860969a92ebbc6d6e18f5a88773c87fdb",
+      "results.json": "20e3dd53109da19d8568ef59e097fb8ededf8255bf63ef42aed1968ce40fedef",
+      "requests.jsonl": "be0b64e07df0a1e7fe8f26a67a686bac79a8d1b57f24fb0582fd9b15668062c6",
+      "plans.json": "318694e57664bf481349c7bcec90752e249c0a17697e195e30f56280cca82e92"
+    }
+  },
+  "plans": {
+    "read1": {
+      "Plan": {
+        "Node Type": "Sort",
+        "Parallel Aware": false,
+        "Async Capable": false,
+        "Startup Cost": 7.86,
+        "Total Cost": 7.86,
+        "Plan Rows": 1,
+        "Plan Width": 181,
+        "Actual Startup Time": 0.071,
+        "Actual Total Time": 0.073,
+        "Actual Rows": 0,
+        "Actual Loops": 1,
+        "Sort Key": [
+          "reservation_date",
+          "block_start_minute",
+          "id"
+        ],
+        "Sort Method": "quicksort",
+        "Sort Space Used": 25,
+        "Sort Space Type": "Memory",
+        "Shared Hit Blocks": 14,
+        "Shared Read Blocks": 0,
+        "Shared Dirtied Blocks": 0,
+        "Shared Written Blocks": 0,
+        "Local Hit Blocks": 0,
+        "Local Read Blocks": 0,
+        "Local Dirtied Blocks": 0,
+        "Local Written Blocks": 0,
+        "Temp Read Blocks": 0,
+        "Temp Written Blocks": 0,
+        "Plans": [
+          {
+            "Node Type": "Seq Scan",
+            "Parent Relationship": "Outer",
+            "Parallel Aware": false,
+            "Async Capable": false,
+            "Relation Name": "reservations",
+            "Alias": "reservations",
+            "Startup Cost": 0,
+            "Total Cost": 7.85,
+            "Plan Rows": 1,
+            "Plan Width": 181,
+            "Actual Startup Time": 0.041,
+            "Actual Total Time": 0.042,
+            "Actual Rows": 0,
+            "Actual Loops": 1,
+            "Filter": "((reservation_date >= '2026-12-02'::date) AND (reservation_date <= '2026-12-02'::date))",
+            "Rows Removed by Filter": 190,
+            "Shared Hit Blocks": 5,
+            "Shared Read Blocks": 0,
+            "Shared Dirtied Blocks": 0,
+            "Shared Written Blocks": 0,
+            "Local Hit Blocks": 0,
+            "Local Read Blocks": 0,
+            "Local Dirtied Blocks": 0,
+            "Local Written Blocks": 0,
+            "Temp Read Blocks": 0,
+            "Temp Written Blocks": 0
+          }
+        ]
+      },
+      "Planning": {
+        "Shared Hit Blocks": 355,
+        "Shared Read Blocks": 0,
+        "Shared Dirtied Blocks": 0,
+        "Shared Written Blocks": 0,
+        "Local Hit Blocks": 0,
+        "Local Read Blocks": 0,
+        "Local Dirtied Blocks": 0,
+        "Local Written Blocks": 0,
+        "Temp Read Blocks": 0,
+        "Temp Written Blocks": 0
+      },
+      "Planning Time": 1.082,
+      "Triggers": [],
+      "Execution Time": 0.137
+    },
+    "read7": {
+      "Plan": {
+        "Node Type": "Sort",
+        "Parallel Aware": false,
+        "Async Capable": false,
+        "Startup Cost": 8.31,
+        "Total Cost": 8.36,
+        "Plan Rows": 21,
+        "Plan Width": 181,
+        "Actual Startup Time": 0.079,
+        "Actual Total Time": 0.081,
+        "Actual Rows": 20,
+        "Actual Loops": 1,
+        "Sort Key": [
+          "reservation_date",
+          "block_start_minute",
+          "id"
+        ],
+        "Sort Method": "quicksort",
+        "Sort Space Used": 28,
+        "Sort Space Type": "Memory",
+        "Shared Hit Blocks": 14,
+        "Shared Read Blocks": 0,
+        "Shared Dirtied Blocks": 0,
+        "Shared Written Blocks": 0,
+        "Local Hit Blocks": 0,
+        "Local Read Blocks": 0,
+        "Local Dirtied Blocks": 0,
+        "Local Written Blocks": 0,
+        "Temp Read Blocks": 0,
+        "Temp Written Blocks": 0,
+        "Plans": [
+          {
+            "Node Type": "Seq Scan",
+            "Parent Relationship": "Outer",
+            "Parallel Aware": false,
+            "Async Capable": false,
+            "Relation Name": "reservations",
+            "Alias": "reservations",
+            "Startup Cost": 0,
+            "Total Cost": 7.85,
+            "Plan Rows": 21,
+            "Plan Width": 181,
+            "Actual Startup Time": 0.027,
+            "Actual Total Time": 0.041,
+            "Actual Rows": 20,
+            "Actual Loops": 1,
+            "Filter": "((reservation_date >= '2026-12-02'::date) AND (reservation_date <= '2026-12-08'::date))",
+            "Rows Removed by Filter": 170,
+            "Shared Hit Blocks": 5,
+            "Shared Read Blocks": 0,
+            "Shared Dirtied Blocks": 0,
+            "Shared Written Blocks": 0,
+            "Local Hit Blocks": 0,
+            "Local Read Blocks": 0,
+            "Local Dirtied Blocks": 0,
+            "Local Written Blocks": 0,
+            "Temp Read Blocks": 0,
+            "Temp Written Blocks": 0
+          }
+        ]
+      },
+      "Planning": {
+        "Shared Hit Blocks": 355,
+        "Shared Read Blocks": 0,
+        "Shared Dirtied Blocks": 0,
+        "Shared Written Blocks": 0,
+        "Local Hit Blocks": 0,
+        "Local Read Blocks": 0,
+        "Local Dirtied Blocks": 0,
+        "Local Written Blocks": 0,
+        "Temp Read Blocks": 0,
+        "Temp Written Blocks": 0
+      },
+      "Planning Time": 0.927,
+      "Triggers": [],
+      "Execution Time": 0.144
+    },
+    "read31": {
+      "Plan": {
+        "Node Type": "Sort",
+        "Parallel Aware": false,
+        "Async Capable": false,
+        "Startup Cost": 11.25,
+        "Total Cost": 11.51,
+        "Plan Rows": 102,
+        "Plan Width": 181,
+        "Actual Startup Time": 0.149,
+        "Actual Total Time": 0.154,
+        "Actual Rows": 100,
+        "Actual Loops": 1,
+        "Sort Key": [
+          "reservation_date",
+          "block_start_minute",
+          "id"
+        ],
+        "Sort Method": "quicksort",
+        "Sort Space Used": 41,
+        "Sort Space Type": "Memory",
+        "Shared Hit Blocks": 14,
+        "Shared Read Blocks": 0,
+        "Shared Dirtied Blocks": 0,
+        "Shared Written Blocks": 0,
+        "Local Hit Blocks": 0,
+        "Local Read Blocks": 0,
+        "Local Dirtied Blocks": 0,
+        "Local Written Blocks": 0,
+        "Temp Read Blocks": 0,
+        "Temp Written Blocks": 0,
+        "Plans": [
+          {
+            "Node Type": "Seq Scan",
+            "Parent Relationship": "Outer",
+            "Parallel Aware": false,
+            "Async Capable": false,
+            "Relation Name": "reservations",
+            "Alias": "reservations",
+            "Startup Cost": 0,
+            "Total Cost": 7.85,
+            "Plan Rows": 102,
+            "Plan Width": 181,
+            "Actual Startup Time": 0.024,
+            "Actual Total Time": 0.043,
+            "Actual Rows": 100,
+            "Actual Loops": 1,
+            "Filter": "((reservation_date >= '2026-12-02'::date) AND (reservation_date <= '2027-01-01'::date))",
+            "Rows Removed by Filter": 90,
+            "Shared Hit Blocks": 5,
+            "Shared Read Blocks": 0,
+            "Shared Dirtied Blocks": 0,
+            "Shared Written Blocks": 0,
+            "Local Hit Blocks": 0,
+            "Local Read Blocks": 0,
+            "Local Dirtied Blocks": 0,
+            "Local Written Blocks": 0,
+            "Temp Read Blocks": 0,
+            "Temp Written Blocks": 0
+          }
+        ]
+      },
+      "Planning": {
+        "Shared Hit Blocks": 355,
+        "Shared Read Blocks": 0,
+        "Shared Dirtied Blocks": 0,
+        "Shared Written Blocks": 0,
+        "Local Hit Blocks": 0,
+        "Local Read Blocks": 0,
+        "Local Dirtied Blocks": 0,
+        "Local Written Blocks": 0,
+        "Temp Read Blocks": 0,
+        "Temp Written Blocks": 0
+      },
+      "Planning Time": 0.745,
+      "Triggers": [],
+      "Execution Time": 0.21
+    },
+    "dateLock": {
+      "Plan": {
+        "Node Type": "LockRows",
+        "Parallel Aware": false,
+        "Async Capable": false,
+        "Startup Cost": 0,
+        "Total Cost": 3.52,
+        "Plan Rows": 1,
+        "Plan Width": 38,
+        "Actual Startup Time": 0.048,
+        "Actual Total Time": 0.057,
+        "Actual Rows": 1,
+        "Actual Loops": 1,
+        "Shared Hit Blocks": 3,
+        "Shared Read Blocks": 0,
+        "Shared Dirtied Blocks": 0,
+        "Shared Written Blocks": 0,
+        "Local Hit Blocks": 0,
+        "Local Read Blocks": 0,
+        "Local Dirtied Blocks": 0,
+        "Local Written Blocks": 0,
+        "Temp Read Blocks": 0,
+        "Temp Written Blocks": 0,
+        "Plans": [
+          {
+            "Node Type": "Seq Scan",
+            "Parent Relationship": "Outer",
+            "Parallel Aware": false,
+            "Async Capable": false,
+            "Relation Name": "booking_days",
+            "Alias": "booking_days",
+            "Startup Cost": 0,
+            "Total Cost": 3.51,
+            "Plan Rows": 1,
+            "Plan Width": 38,
+            "Actual Startup Time": 0.019,
+            "Actual Total Time": 0.027,
+            "Actual Rows": 1,
+            "Actual Loops": 1,
+            "Filter": "(reservation_date = '2026-12-17'::date)",
+            "Rows Removed by Filter": 120,
+            "Shared Hit Blocks": 2,
+            "Shared Read Blocks": 0,
+            "Shared Dirtied Blocks": 0,
+            "Shared Written Blocks": 0,
+            "Local Hit Blocks": 0,
+            "Local Read Blocks": 0,
+            "Local Dirtied Blocks": 0,
+            "Local Written Blocks": 0,
+            "Temp Read Blocks": 0,
+            "Temp Written Blocks": 0
+          }
+        ]
+      },
+      "Planning": {
+        "Shared Hit Blocks": 71,
+        "Shared Read Blocks": 0,
+        "Shared Dirtied Blocks": 0,
+        "Shared Written Blocks": 0,
+        "Local Hit Blocks": 0,
+        "Local Read Blocks": 0,
+        "Local Dirtied Blocks": 0,
+        "Local Written Blocks": 0,
+        "Temp Read Blocks": 0,
+        "Temp Written Blocks": 0
+      },
+      "Planning Time": 0.374,
+      "Triggers": [],
+      "Execution Time": 0.108
+    }
+  },
+  "summary": [
+    {
+      "scenario": "mixed-read-control",
+      "users": 1,
+      "repeats": 3,
+      "requests": 360,
+      "logical": 0,
+      "httpSuccess": 360,
+      "validRuns": 3,
+      "totalRps": {
+        "min": 36.952,
+        "median": 37.357,
+        "max": 41.567
+      },
+      "sqlPerRequest": {
+        "min": 26,
+        "median": 26,
+        "max": 26
+      },
+      "backendCpuCores": {
+        "min": 0.689,
+        "median": 0.732,
+        "max": 0.946
+      },
+      "postgresCpuCores": {
+        "min": 0.24,
+        "median": 0.249,
+        "max": 0.261
+      },
+      "backendMemoryMiB": {
+        "min": 279.164,
+        "median": 283.604,
+        "max": 285.922
+      },
+      "postgresMemoryMiB": {
+        "min": 108.316,
+        "median": 108.445,
+        "max": 108.813
+      },
+      "generatorCores": {
+        "min": 0.043,
+        "median": 0.073,
+        "max": 0.076
+      },
+      "loopP95Ms": {
+        "min": 20.169,
+        "median": 20.447,
+        "max": 20.66
+      },
+      "poolSamples": 46,
+      "maxPoolActive": {
+        "min": 1,
+        "median": 1,
+        "max": 1
+      },
+      "maxPoolWaiting": {
+        "min": 0,
+        "median": 0,
+        "max": 0
+      },
+      "postgresSamples": 47,
+      "maxPostgresActive": {
+        "min": 1,
+        "median": 1,
+        "max": 1
+      },
+      "maxLockWaiters": {
+        "min": 0,
+        "median": 0,
+        "max": 0
+      },
+      "waitEvents": [
+        "ClientRead",
+        "WalSync"
+      ],
+      "observerErrors": 0,
+      "selectedSql": {
+        "booking_day_insert_attempt": {
+          "callsPerRequest": {
+            "min": 1,
+            "median": 1,
+            "max": 1
+          },
+          "msPerRequest": {
+            "min": 0.067,
+            "median": 0.072,
+            "max": 0.076
+          }
+        },
+        "booking_day_prepared": {
+          "callsPerRequest": {
+            "min": 1,
+            "median": 1,
+            "max": 1
+          },
+          "msPerRequest": {
+            "min": 0.024,
+            "median": 0.026,
+            "max": 0.027
+          }
+        },
+        "booking_day_row_lock": {
+          "callsPerRequest": {
+            "min": 1,
+            "median": 1,
+            "max": 1
+          },
+          "msPerRequest": {
+            "min": 0.022,
+            "median": 0.025,
+            "max": 0.027
+          }
+        },
+        "directory_guard": {
+          "callsPerRequest": {
+            "min": 1,
+            "median": 1,
+            "max": 1
+          },
+          "msPerRequest": {
+            "min": 0.021,
+            "median": 0.024,
+            "max": 0.026
+          }
+        },
+        "reservation_range": {
+          "callsPerRequest": {
+            "min": 1,
+            "median": 1,
+            "max": 1
+          },
+          "msPerRequest": {
+            "min": 0.049,
+            "median": 0.055,
+            "max": 0.061
+          }
+        },
+        "team_by_id": {
+          "callsPerRequest": {
+            "min": 1,
+            "median": 1,
+            "max": 1
+          },
+          "msPerRequest": {
+            "min": 0.012,
+            "median": 0.013,
+            "max": 0.013
+          }
+        },
+        "transaction_begin": {
+          "callsPerRequest": {
+            "min": 6,
+            "median": 6,
+            "max": 6
+          },
+          "msPerRequest": {
+            "min": 0.005,
+            "median": 0.005,
+            "max": 0.006
+          }
+        }
+      },
+      "gcCountObserved": {
+        "min": 1,
+        "median": 2,
+        "max": 2
+      },
+      "gcMsObserved": {
+        "min": 8,
+        "median": 10,
+        "max": 12
+      },
+      "maxHeapMiB": {
+        "min": 56.087,
+        "median": 56.328,
+        "max": 56.44
+      },
+      "read": {
+        "samples": 360,
+        "mean": {
+          "min": 23.631,
+          "median": 26.271,
+          "max": 26.578
+        },
+        "p50": {
+          "min": 23.091,
+          "median": 25.339,
+          "max": 25.349
+        },
+        "p95": {
+          "min": 29.35,
+          "median": 34.613,
+          "max": 35.74
+        },
+        "p99": {
+          "min": 31.769,
+          "median": 38.585,
+          "max": 39.259
+        },
+        "rps": {
+          "min": 36.952,
+          "median": 37.357,
+          "max": 41.567
+        },
+        "meanBytes": {
+          "min": 9580.9,
+          "median": 9580.917,
+          "max": 9580.933
+        }
+      },
+      "personal": {
+        "samples": 0,
+        "mean": null,
+        "p50": null,
+        "p95": null,
+        "p99": null,
+        "rps": {
+          "min": 0,
+          "median": 0,
+          "max": 0
+        },
+        "meanBytes": null
+      },
+      "team": {
+        "samples": 0,
+        "mean": null,
+        "p50": null,
+        "p95": null,
+        "p99": null,
+        "rps": {
+          "min": 0,
+          "median": 0,
+          "max": 0
+        },
+        "meanBytes": null
+      },
+      "replay": {
+        "samples": 0,
+        "mean": null,
+        "p50": null,
+        "p95": null,
+        "p99": null,
+        "rps": {
+          "min": 0,
+          "median": 0,
+          "max": 0
+        },
+        "meanBytes": null
+      },
+      "conflict": {
+        "samples": 0,
+        "mean": null,
+        "p50": null,
+        "p95": null,
+        "p99": null,
+        "rps": {
+          "min": 0,
+          "median": 0,
+          "max": 0
+        },
+        "meanBytes": null
+      },
+      "unexpected": {
+        "samples": 0,
+        "mean": null,
+        "p50": null,
+        "p95": null,
+        "p99": null,
+        "rps": {
+          "min": 0,
+          "median": 0,
+          "max": 0
+        },
+        "meanBytes": null
+      }
+    },
+    {
+      "scenario": "mixed-read-control",
+      "users": 5,
+      "repeats": 3,
+      "requests": 360,
+      "logical": 0,
+      "httpSuccess": 360,
+      "validRuns": 3,
+      "totalRps": {
+        "min": 68.698,
+        "median": 70.557,
+        "max": 96.375
+      },
+      "sqlPerRequest": {
+        "min": 26,
+        "median": 26,
+        "max": 26
+      },
+      "backendCpuCores": {
+        "min": 1.293,
+        "median": 1.296,
+        "max": 1.375
+      },
+      "postgresCpuCores": {
+        "min": 0.584,
+        "median": 0.598,
+        "max": 0.783
+      },
+      "backendMemoryMiB": {
+        "min": 285.43,
+        "median": 287.205,
+        "max": 288.594
+      },
+      "postgresMemoryMiB": {
+        "min": 109.223,
+        "median": 113.283,
+        "max": 113.813
+      },
+      "generatorCores": {
+        "min": 0.112,
+        "median": 0.135,
+        "max": 0.165
+      },
+      "loopP95Ms": {
+        "min": 18.645,
+        "median": 18.809,
+        "max": 18.989
+      },
+      "poolSamples": 23,
+      "maxPoolActive": {
+        "min": 5,
+        "median": 5,
+        "max": 5
+      },
+      "maxPoolWaiting": {
+        "min": 0,
+        "median": 0,
+        "max": 0
+      },
+      "postgresSamples": 24,
+      "maxPostgresActive": {
+        "min": 3,
+        "median": 3,
+        "max": 3
+      },
+      "maxLockWaiters": {
+        "min": 2,
+        "median": 2,
+        "max": 2
+      },
+      "waitEvents": [
+        "ClientRead",
+        "WalSync",
+        "transactionid",
+        "tuple"
+      ],
+      "observerErrors": 0,
+      "selectedSql": {
+        "booking_day_insert_attempt": {
+          "callsPerRequest": {
+            "min": 1,
+            "median": 1,
+            "max": 1
+          },
+          "msPerRequest": {
+            "min": 0.081,
+            "median": 0.086,
+            "max": 0.092
+          }
+        },
+        "booking_day_prepared": {
+          "callsPerRequest": {
+            "min": 1,
+            "median": 1,
+            "max": 1
+          },
+          "msPerRequest": {
+            "min": 0.025,
+            "median": 0.03,
+            "max": 0.031
+          }
+        },
+        "booking_day_row_lock": {
+          "callsPerRequest": {
+            "min": 1,
+            "median": 1,
+            "max": 1
+          },
+          "msPerRequest": {
+            "min": 0.031,
+            "median": 0.036,
+            "max": 0.037
+          }
+        },
+        "directory_guard": {
+          "callsPerRequest": {
+            "min": 1,
+            "median": 1,
+            "max": 1
+          },
+          "msPerRequest": {
+            "min": 16.462,
+            "median": 19.238,
+            "max": 20.74
+          }
+        },
+        "reservation_range": {
+          "callsPerRequest": {
+            "min": 1,
+            "median": 1,
+            "max": 1
+          },
+          "msPerRequest": {
+            "min": 0.064,
+            "median": 0.072,
+            "max": 0.074
+          }
+        },
+        "team_by_id": {
+          "callsPerRequest": {
+            "min": 1,
+            "median": 1,
+            "max": 1
+          },
+          "msPerRequest": {
+            "min": 0.015,
+            "median": 0.016,
+            "max": 0.018
+          }
+        },
+        "transaction_begin": {
+          "callsPerRequest": {
+            "min": 6,
+            "median": 6,
+            "max": 6
+          },
+          "msPerRequest": {
+            "min": 0.005,
+            "median": 0.005,
+            "max": 0.006
+          }
+        }
+      },
+      "gcCountObserved": {
+        "min": 1,
+        "median": 1,
+        "max": 2
+      },
+      "gcMsObserved": {
+        "min": 7,
+        "median": 13,
+        "max": 41
+      },
+      "maxHeapMiB": {
+        "min": 55.513,
+        "median": 56.355,
+        "max": 56.814
+      },
+      "read": {
+        "samples": 360,
+        "mean": {
+          "min": 50.593,
+          "median": 68.213,
+          "max": 71.244
+        },
+        "p50": {
+          "min": 49.364,
+          "median": 63.974,
+          "max": 70.61
+        },
+        "p95": {
+          "min": 75.742,
+          "median": 96.793,
+          "max": 111.615
+        },
+        "p99": {
+          "min": 87.695,
+          "median": 110.289,
+          "max": 161.456
+        },
+        "rps": {
+          "min": 68.698,
+          "median": 70.557,
+          "max": 96.375
+        },
+        "meanBytes": {
+          "min": 9580.825,
+          "median": 9580.883,
+          "max": 9580.883
+        }
+      },
+      "personal": {
+        "samples": 0,
+        "mean": null,
+        "p50": null,
+        "p95": null,
+        "p99": null,
+        "rps": {
+          "min": 0,
+          "median": 0,
+          "max": 0
+        },
+        "meanBytes": null
+      },
+      "team": {
+        "samples": 0,
+        "mean": null,
+        "p50": null,
+        "p95": null,
+        "p99": null,
+        "rps": {
+          "min": 0,
+          "median": 0,
+          "max": 0
+        },
+        "meanBytes": null
+      },
+      "replay": {
+        "samples": 0,
+        "mean": null,
+        "p50": null,
+        "p95": null,
+        "p99": null,
+        "rps": {
+          "min": 0,
+          "median": 0,
+          "max": 0
+        },
+        "meanBytes": null
+      },
+      "conflict": {
+        "samples": 0,
+        "mean": null,
+        "p50": null,
+        "p95": null,
+        "p99": null,
+        "rps": {
+          "min": 0,
+          "median": 0,
+          "max": 0
+        },
+        "meanBytes": null
+      },
+      "unexpected": {
+        "samples": 0,
+        "mean": null,
+        "p50": null,
+        "p95": null,
+        "p99": null,
+        "rps": {
+          "min": 0,
+          "median": 0,
+          "max": 0
+        },
+        "meanBytes": null
+      }
+    },
+    {
+      "scenario": "mixed-read-control",
+      "users": 10,
+      "repeats": 3,
+      "requests": 360,
+      "logical": 0,
+      "httpSuccess": 360,
+      "validRuns": 3,
+      "totalRps": {
+        "min": 81.245,
+        "median": 82.295,
+        "max": 83.035
+      },
+      "sqlPerRequest": {
+        "min": 26.1,
+        "median": 26.1,
+        "max": 26.1
+      },
+      "backendCpuCores": {
+        "min": 1.292,
+        "median": 1.326,
+        "max": 1.373
+      },
+      "postgresCpuCores": {
+        "min": 0.619,
+        "median": 0.633,
+        "max": 0.637
+      },
+      "backendMemoryMiB": {
+        "min": 288.82,
+        "median": 290.469,
+        "max": 291.969
+      },
+      "postgresMemoryMiB": {
+        "min": 113.148,
+        "median": 113.377,
+        "max": 114.109
+      },
+      "generatorCores": {
+        "min": 0.097,
+        "median": 0.161,
+        "max": 0.169
+      },
+      "loopP95Ms": {
+        "min": 18.579,
+        "median": 18.76,
+        "max": 20.333
+      },
+      "poolSamples": 22,
+      "maxPoolActive": {
+        "min": 5,
+        "median": 5,
+        "max": 5
+      },
+      "maxPoolWaiting": {
+        "min": 5,
+        "median": 5,
+        "max": 5
+      },
+      "postgresSamples": 21,
+      "maxPostgresActive": {
+        "min": 4,
+        "median": 4,
+        "max": 5
+      },
+      "maxLockWaiters": {
+        "min": 3,
+        "median": 3,
+        "max": 4
+      },
+      "waitEvents": [
+        "ClientRead",
+        "WalSync",
+        "transactionid",
+        "tuple"
+      ],
+      "observerErrors": 0,
+      "selectedSql": {
+        "booking_day_insert_attempt": {
+          "callsPerRequest": {
+            "min": 1,
+            "median": 1,
+            "max": 1
+          },
+          "msPerRequest": {
+            "min": 0.083,
+            "median": 0.083,
+            "max": 0.084
+          }
+        },
+        "booking_day_prepared": {
+          "callsPerRequest": {
+            "min": 1,
+            "median": 1,
+            "max": 1
+          },
+          "msPerRequest": {
+            "min": 0.028,
+            "median": 0.028,
+            "max": 0.028
+          }
+        },
+        "booking_day_row_lock": {
+          "callsPerRequest": {
+            "min": 1,
+            "median": 1,
+            "max": 1
+          },
+          "msPerRequest": {
+            "min": 0.032,
+            "median": 0.032,
+            "max": 0.032
+          }
+        },
+        "directory_guard": {
+          "callsPerRequest": {
+            "min": 1,
+            "median": 1,
+            "max": 1
+          },
+          "msPerRequest": {
+            "min": 25.547,
+            "median": 27.785,
+            "max": 27.842
+          }
+        },
+        "reservation_range": {
+          "callsPerRequest": {
+            "min": 1,
+            "median": 1,
+            "max": 1
+          },
+          "msPerRequest": {
+            "min": 0.065,
+            "median": 0.066,
+            "max": 0.068
+          }
+        },
+        "team_by_id": {
+          "callsPerRequest": {
+            "min": 1.1,
+            "median": 1.1,
+            "max": 1.1
+          },
+          "msPerRequest": {
+            "min": 0.017,
+            "median": 0.017,
+            "max": 0.018
+          }
+        },
+        "transaction_begin": {
+          "callsPerRequest": {
+            "min": 6,
+            "median": 6,
+            "max": 6
+          },
+          "msPerRequest": {
+            "min": 0.005,
+            "median": 0.005,
+            "max": 0.005
+          }
+        }
+      },
+      "gcCountObserved": {
+        "min": 1,
+        "median": 1,
+        "max": 2
+      },
+      "gcMsObserved": {
+        "min": 5,
+        "median": 8,
+        "max": 12
+      },
+      "maxHeapMiB": {
+        "min": 54.033,
+        "median": 57.177,
+        "max": 57.993
+      },
+      "read": {
+        "samples": 360,
+        "mean": {
+          "min": 113.936,
+          "median": 116.327,
+          "max": 119.082
+        },
+        "p50": {
+          "min": 104.136,
+          "median": 114.289,
+          "max": 115.576
+        },
+        "p95": {
+          "min": 180.526,
+          "median": 195.623,
+          "max": 217.278
+        },
+        "p99": {
+          "min": 200.259,
+          "median": 205.694,
+          "max": 263.189
+        },
+        "rps": {
+          "min": 81.245,
+          "median": 82.295,
+          "max": 83.035
+        },
+        "meanBytes": {
+          "min": 9580.792,
+          "median": 9580.8,
+          "max": 9580.833
+        }
+      },
+      "personal": {
+        "samples": 0,
+        "mean": null,
+        "p50": null,
+        "p95": null,
+        "p99": null,
+        "rps": {
+          "min": 0,
+          "median": 0,
+          "max": 0
+        },
+        "meanBytes": null
+      },
+      "team": {
+        "samples": 0,
+        "mean": null,
+        "p50": null,
+        "p95": null,
+        "p99": null,
+        "rps": {
+          "min": 0,
+          "median": 0,
+          "max": 0
+        },
+        "meanBytes": null
+      },
+      "replay": {
+        "samples": 0,
+        "mean": null,
+        "p50": null,
+        "p95": null,
+        "p99": null,
+        "rps": {
+          "min": 0,
+          "median": 0,
+          "max": 0
+        },
+        "meanBytes": null
+      },
+      "conflict": {
+        "samples": 0,
+        "mean": null,
+        "p50": null,
+        "p95": null,
+        "p99": null,
+        "rps": {
+          "min": 0,
+          "median": 0,
+          "max": 0
+        },
+        "meanBytes": null
+      },
+      "unexpected": {
+        "samples": 0,
+        "mean": null,
+        "p50": null,
+        "p95": null,
+        "p99": null,
+        "rps": {
+          "min": 0,
+          "median": 0,
+          "max": 0
+        },
+        "meanBytes": null
+      }
+    },
+    {
+      "scenario": "mixed-read-control",
+      "users": 30,
+      "repeats": 3,
+      "requests": 360,
+      "logical": 0,
+      "httpSuccess": 360,
+      "validRuns": 3,
+      "totalRps": {
+        "min": 72.758,
+        "median": 77.344,
+        "max": 85.189
+      },
+      "sqlPerRequest": {
+        "min": 26.033,
+        "median": 26.033,
+        "max": 26.033
+      },
+      "backendCpuCores": {
+        "min": 1.228,
+        "median": 1.275,
+        "max": 1.3
+      },
+      "postgresCpuCores": {
+        "min": 0.585,
+        "median": 0.616,
+        "max": 0.638
+      },
+      "backendMemoryMiB": {
+        "min": 295.391,
+        "median": 300.926,
+        "max": 301.543
+      },
+      "postgresMemoryMiB": {
+        "min": 113.027,
+        "median": 113.686,
+        "max": 114.008
+      },
+      "generatorCores": {
+        "min": 0.133,
+        "median": 0.155,
+        "max": 0.202
+      },
+      "loopP95Ms": {
+        "min": 19.104,
+        "median": 19.382,
+        "max": 20.398
+      },
+      "poolSamples": 22,
+      "maxPoolActive": {
+        "min": 5,
+        "median": 5,
+        "max": 5
+      },
+      "maxPoolWaiting": {
+        "min": 25,
+        "median": 25,
+        "max": 25
+      },
+      "postgresSamples": 23,
+      "maxPostgresActive": {
+        "min": 3,
+        "median": 4,
+        "max": 5
+      },
+      "maxLockWaiters": {
+        "min": 3,
+        "median": 3,
+        "max": 4
+      },
+      "waitEvents": [
+        "ClientRead",
+        "WALWrite",
+        "WalSync",
+        "transactionid",
+        "tuple"
+      ],
+      "observerErrors": 0,
+      "selectedSql": {
+        "booking_day_insert_attempt": {
+          "callsPerRequest": {
+            "min": 1,
+            "median": 1,
+            "max": 1
+          },
+          "msPerRequest": {
+            "min": 0.082,
+            "median": 0.085,
+            "max": 0.096
+          }
+        },
+        "booking_day_prepared": {
+          "callsPerRequest": {
+            "min": 1,
+            "median": 1,
+            "max": 1
+          },
+          "msPerRequest": {
+            "min": 0.028,
+            "median": 0.03,
+            "max": 0.031
+          }
+        },
+        "booking_day_row_lock": {
+          "callsPerRequest": {
+            "min": 1,
+            "median": 1,
+            "max": 1
+          },
+          "msPerRequest": {
+            "min": 0.033,
+            "median": 0.036,
+            "max": 0.036
+          }
+        },
+        "directory_guard": {
+          "callsPerRequest": {
+            "min": 1,
+            "median": 1,
+            "max": 1
+          },
+          "msPerRequest": {
+            "min": 26.863,
+            "median": 29.631,
+            "max": 30.657
+          }
+        },
+        "reservation_range": {
+          "callsPerRequest": {
+            "min": 1,
+            "median": 1,
+            "max": 1
+          },
+          "msPerRequest": {
+            "min": 0.068,
+            "median": 0.069,
+            "max": 0.072
+          }
+        },
+        "team_by_id": {
+          "callsPerRequest": {
+            "min": 1.033,
+            "median": 1.033,
+            "max": 1.033
+          },
+          "msPerRequest": {
+            "min": 0.016,
+            "median": 0.017,
+            "max": 0.018
+          }
+        },
+        "transaction_begin": {
+          "callsPerRequest": {
+            "min": 6,
+            "median": 6,
+            "max": 6
+          },
+          "msPerRequest": {
+            "min": 0.005,
+            "median": 0.005,
+            "max": 0.005
+          }
+        }
+      },
+      "gcCountObserved": {
+        "min": 1,
+        "median": 2,
+        "max": 2
+      },
+      "gcMsObserved": {
+        "min": 9,
+        "median": 10,
+        "max": 12
+      },
+      "maxHeapMiB": {
+        "min": 58.505,
+        "median": 59.934,
+        "max": 60.155
+      },
+      "read": {
+        "samples": 360,
+        "mean": {
+          "min": 312.401,
+          "median": 345.455,
+          "max": 359.226
+        },
+        "p50": {
+          "min": 293.803,
+          "median": 303.22,
+          "max": 328.612
+        },
+        "p95": {
+          "min": 617.568,
+          "median": 668.671,
+          "max": 706.196
+        },
+        "p99": {
+          "min": 785.521,
+          "median": 867.164,
+          "max": 914.329
+        },
+        "rps": {
+          "min": 72.758,
+          "median": 77.344,
+          "max": 85.189
+        },
+        "meanBytes": {
+          "min": 9580.867,
+          "median": 9580.9,
+          "max": 9580.908
+        }
+      },
+      "personal": {
+        "samples": 0,
+        "mean": null,
+        "p50": null,
+        "p95": null,
+        "p99": null,
+        "rps": {
+          "min": 0,
+          "median": 0,
+          "max": 0
+        },
+        "meanBytes": null
+      },
+      "team": {
+        "samples": 0,
+        "mean": null,
+        "p50": null,
+        "p95": null,
+        "p99": null,
+        "rps": {
+          "min": 0,
+          "median": 0,
+          "max": 0
+        },
+        "meanBytes": null
+      },
+      "replay": {
+        "samples": 0,
+        "mean": null,
+        "p50": null,
+        "p95": null,
+        "p99": null,
+        "rps": {
+          "min": 0,
+          "median": 0,
+          "max": 0
+        },
+        "meanBytes": null
+      },
+      "conflict": {
+        "samples": 0,
+        "mean": null,
+        "p50": null,
+        "p95": null,
+        "p99": null,
+        "rps": {
+          "min": 0,
+          "median": 0,
+          "max": 0
+        },
+        "meanBytes": null
+      },
+      "unexpected": {
+        "samples": 0,
+        "mean": null,
+        "p50": null,
+        "p95": null,
+        "p99": null,
+        "rps": {
+          "min": 0,
+          "median": 0,
+          "max": 0
+        },
+        "meanBytes": null
+      }
+    },
+    {
+      "scenario": "mixed-write-control",
+      "users": 1,
+      "repeats": 3,
+      "requests": 90,
+      "logical": 75,
+      "httpSuccess": 75,
+      "validRuns": 3,
+      "totalRps": {
+        "min": 26.048,
+        "median": 26.179,
+        "max": 30.703
+      },
+      "sqlPerRequest": {
+        "min": 46.267,
+        "median": 46.267,
+        "max": 46.367
+      },
+      "backendCpuCores": {
+        "min": 0.647,
+        "median": 0.776,
+        "max": 0.827
+      },
+      "postgresCpuCores": {
+        "min": 0.424,
+        "median": 0.446,
+        "max": 0.492
+      },
+      "backendMemoryMiB": {
+        "min": 301.391,
+        "median": 302.244,
+        "max": 302.867
+      },
+      "postgresMemoryMiB": {
+        "min": 113.555,
+        "median": 116.867,
+        "max": 117.859
+      },
+      "generatorCores": {
+        "min": 0,
+        "median": 0.055,
+        "max": 0.096
+      },
+      "loopP95Ms": {
+        "min": 19.448,
+        "median": 20.251,
+        "max": 20.382
+      },
+      "poolSamples": 16,
+      "maxPoolActive": {
+        "min": 1,
+        "median": 1,
+        "max": 1
+      },
+      "maxPoolWaiting": {
+        "min": 0,
+        "median": 0,
+        "max": 0
+      },
+      "postgresSamples": 17,
+      "maxPostgresActive": {
+        "min": 0,
+        "median": 1,
+        "max": 1
+      },
+      "maxLockWaiters": {
+        "min": 0,
+        "median": 0,
+        "max": 0
+      },
+      "waitEvents": [
+        "ClientRead",
+        "WalSync"
+      ],
+      "observerErrors": 0,
+      "selectedSql": {
+        "booking_day_insert_attempt": {
+          "callsPerRequest": {
+            "min": 1,
+            "median": 1,
+            "max": 1
+          },
+          "msPerRequest": {
+            "min": 0.068,
+            "median": 0.07,
+            "max": 0.075
+          }
+        },
+        "booking_day_prepared": {
+          "callsPerRequest": {
+            "min": 1,
+            "median": 1,
+            "max": 1
+          },
+          "msPerRequest": {
+            "min": 0.023,
+            "median": 0.024,
+            "max": 0.025
+          }
+        },
+        "booking_day_row_lock": {
+          "callsPerRequest": {
+            "min": 1,
+            "median": 1,
+            "max": 1
+          },
+          "msPerRequest": {
+            "min": 0.021,
+            "median": 0.029,
+            "max": 0.034
+          }
+        },
+        "directory_guard": {
+          "callsPerRequest": {
+            "min": 1,
+            "median": 1,
+            "max": 1
+          },
+          "msPerRequest": {
+            "min": 0.023,
+            "median": 0.024,
+            "max": 0.025
+          }
+        },
+        "team_by_id": {
+          "callsPerRequest": {
+            "min": 1,
+            "median": 1,
+            "max": 1
+          },
+          "msPerRequest": {
+            "min": 0.01,
+            "median": 0.011,
+            "max": 0.015
+          }
+        },
+        "transaction_begin": {
+          "callsPerRequest": {
+            "min": 6,
+            "median": 6,
+            "max": 6
+          },
+          "msPerRequest": {
+            "min": 0.006,
+            "median": 0.006,
+            "max": 0.007
+          }
+        }
+      },
+      "gcCountObserved": {
+        "min": 0,
+        "median": 0,
+        "max": 1
+      },
+      "gcMsObserved": {
+        "min": 0,
+        "median": 0,
+        "max": 4
+      },
+      "maxHeapMiB": {
+        "min": 51.229,
+        "median": 57.025,
+        "max": 59.861
+      },
+      "read": {
+        "samples": 0,
+        "mean": null,
+        "p50": null,
+        "p95": null,
+        "p99": null,
+        "rps": {
+          "min": 0,
+          "median": 0,
+          "max": 0
+        },
+        "meanBytes": null
+      },
+      "personal": {
+        "samples": 60,
+        "mean": {
+          "min": 32.215,
+          "median": 38.573,
+          "max": 39.585
+        },
+        "p50": {
+          "min": 31.666,
+          "median": 35.312,
+          "max": 36.891
+        },
+        "p95": {
+          "min": 39.029,
+          "median": 48.817,
+          "max": 55.783
+        },
+        "p99": {
+          "min": 42.868,
+          "median": 56.448,
+          "max": 57.021
+        },
+        "rps": {
+          "min": 17.365,
+          "median": 17.453,
+          "max": 20.469
+        },
+        "meanBytes": {
+          "min": 653.8,
+          "median": 653.85,
+          "max": 653.9
+        }
+      },
+      "team": {
+        "samples": 15,
+        "mean": {
+          "min": 39.774,
+          "median": 42.206,
+          "max": 45.76
+        },
+        "p50": {
+          "min": 36.756,
+          "median": 43.453,
+          "max": 44.519
+        },
+        "p95": {
+          "min": 49.697,
+          "median": 50.702,
+          "max": 51.91
+        },
+        "p99": {
+          "min": 49.697,
+          "median": 50.702,
+          "max": 51.91
+        },
+        "rps": {
+          "min": 4.341,
+          "median": 4.363,
+          "max": 5.117
+        },
+        "meanBytes": {
+          "min": 741,
+          "median": 741,
+          "max": 741
+        }
+      },
+      "replay": {
+        "samples": 0,
+        "mean": null,
+        "p50": null,
+        "p95": null,
+        "p99": null,
+        "rps": {
+          "min": 0,
+          "median": 0,
+          "max": 0
+        },
+        "meanBytes": null
+      },
+      "conflict": {
+        "samples": 15,
+        "mean": {
+          "min": 22.503,
+          "median": 28.451,
+          "max": 29.33
+        },
+        "p50": {
+          "min": 22.523,
+          "median": 25.695,
+          "max": 27.917
+        },
+        "p95": {
+          "min": 25.63,
+          "median": 34.73,
+          "max": 40.466
+        },
+        "p99": {
+          "min": 25.63,
+          "median": 34.73,
+          "max": 40.466
+        },
+        "rps": {
+          "min": 4.341,
+          "median": 4.363,
+          "max": 5.117
+        },
+        "meanBytes": {
+          "min": 193,
+          "median": 193,
+          "max": 193
+        }
+      },
+      "unexpected": {
+        "samples": 0,
+        "mean": null,
+        "p50": null,
+        "p95": null,
+        "p99": null,
+        "rps": {
+          "min": 0,
+          "median": 0,
+          "max": 0
+        },
+        "meanBytes": null
+      }
+    },
+    {
+      "scenario": "mixed-write-control",
+      "users": 5,
+      "repeats": 3,
+      "requests": 90,
+      "logical": 75,
+      "httpSuccess": 75,
+      "validRuns": 3,
+      "totalRps": {
+        "min": 39.334,
+        "median": 56.793,
+        "max": 58.545
+      },
+      "sqlPerRequest": {
+        "min": 46.267,
+        "median": 46.267,
+        "max": 46.333
+      },
+      "backendCpuCores": {
+        "min": 1.129,
+        "median": 1.219,
+        "max": 1.277
+      },
+      "postgresCpuCores": {
+        "min": 0.857,
+        "median": 0.913,
+        "max": 0.959
+      },
+      "backendMemoryMiB": {
+        "min": 299.98,
+        "median": 303.352,
+        "max": 304.246
+      },
+      "postgresMemoryMiB": {
+        "min": 118.047,
+        "median": 120.445,
+        "max": 121.266
+      },
+      "generatorCores": {
+        "min": 0.089,
+        "median": 0.121,
+        "max": 0.164
+      },
+      "loopP95Ms": {
+        "min": 18.432,
+        "median": 21.266,
+        "max": 21.381
+      },
+      "poolSamples": 8,
+      "maxPoolActive": {
+        "min": 5,
+        "median": 5,
+        "max": 5
+      },
+      "maxPoolWaiting": {
+        "min": 0,
+        "median": 0,
+        "max": 0
+      },
+      "postgresSamples": 10,
+      "maxPostgresActive": {
+        "min": 4,
+        "median": 5,
+        "max": 5
+      },
+      "maxLockWaiters": {
+        "min": 3,
+        "median": 4,
+        "max": 4
+      },
+      "waitEvents": [
+        "ClientRead",
+        "WALWrite",
+        "WalSync",
+        "transactionid",
+        "tuple"
+      ],
+      "observerErrors": 0,
+      "selectedSql": {
+        "booking_day_insert_attempt": {
+          "callsPerRequest": {
+            "min": 1,
+            "median": 1,
+            "max": 1
+          },
+          "msPerRequest": {
+            "min": 0.067,
+            "median": 0.081,
+            "max": 0.099
+          }
+        },
+        "booking_day_prepared": {
+          "callsPerRequest": {
+            "min": 1,
+            "median": 1,
+            "max": 1
+          },
+          "msPerRequest": {
+            "min": 0.023,
+            "median": 0.024,
+            "max": 0.031
+          }
+        },
+        "booking_day_row_lock": {
+          "callsPerRequest": {
+            "min": 1,
+            "median": 1,
+            "max": 1
+          },
+          "msPerRequest": {
+            "min": 0.024,
+            "median": 0.032,
+            "max": 0.043
+          }
+        },
+        "directory_guard": {
+          "callsPerRequest": {
+            "min": 1,
+            "median": 1,
+            "max": 1
+          },
+          "msPerRequest": {
+            "min": 41.897,
+            "median": 48.575,
+            "max": 66.019
+          }
+        },
+        "team_by_id": {
+          "callsPerRequest": {
+            "min": 1,
+            "median": 1,
+            "max": 1
+          },
+          "msPerRequest": {
+            "min": 0.011,
+            "median": 0.012,
+            "max": 0.014
+          }
+        },
+        "transaction_begin": {
+          "callsPerRequest": {
+            "min": 6,
+            "median": 6,
+            "max": 6
+          },
+          "msPerRequest": {
+            "min": 0.005,
+            "median": 0.006,
+            "max": 0.006
+          }
+        }
+      },
+      "gcCountObserved": {
+        "min": 0,
+        "median": 0,
+        "max": 0
+      },
+      "gcMsObserved": {
+        "min": 0,
+        "median": 0,
+        "max": 0
+      },
+      "maxHeapMiB": {
+        "min": 48.659,
+        "median": 52.239,
+        "max": 59.129
+      },
+      "read": {
+        "samples": 0,
+        "mean": null,
+        "p50": null,
+        "p95": null,
+        "p99": null,
+        "rps": {
+          "min": 0,
+          "median": 0,
+          "max": 0
+        },
+        "meanBytes": null
+      },
+      "personal": {
+        "samples": 60,
+        "mean": {
+          "min": 77.498,
+          "median": 83.895,
+          "max": 119.647
+        },
+        "p50": {
+          "min": 75.611,
+          "median": 80.372,
+          "max": 118.831
+        },
+        "p95": {
+          "min": 103.957,
+          "median": 111.235,
+          "max": 151.808
+        },
+        "p99": {
+          "min": 116.213,
+          "median": 145.097,
+          "max": 170.953
+        },
+        "rps": {
+          "min": 26.223,
+          "median": 37.862,
+          "max": 39.03
+        },
+        "meanBytes": {
+          "min": 653.6,
+          "median": 653.85,
+          "max": 653.9
+        }
+      },
+      "team": {
+        "samples": 15,
+        "mean": {
+          "min": 77.321,
+          "median": 103.586,
+          "max": 115.662
+        },
+        "p50": {
+          "min": 77.804,
+          "median": 110.448,
+          "max": 118.846
+        },
+        "p95": {
+          "min": 95.961,
+          "median": 127.774,
+          "max": 130.479
+        },
+        "p99": {
+          "min": 95.961,
+          "median": 127.774,
+          "max": 130.479
+        },
+        "rps": {
+          "min": 6.556,
+          "median": 9.466,
+          "max": 9.757
+        },
+        "meanBytes": {
+          "min": 740.8,
+          "median": 741,
+          "max": 741
+        }
+      },
+      "replay": {
+        "samples": 0,
+        "mean": null,
+        "p50": null,
+        "p95": null,
+        "p99": null,
+        "rps": {
+          "min": 0,
+          "median": 0,
+          "max": 0
+        },
+        "meanBytes": null
+      },
+      "conflict": {
+        "samples": 15,
+        "mean": {
+          "min": 62.911,
+          "median": 78.818,
+          "max": 117.998
+        },
+        "p50": {
+          "min": 55.783,
+          "median": 79.894,
+          "max": 117.582
+        },
+        "p95": {
+          "min": 95.77,
+          "median": 108.882,
+          "max": 138.286
+        },
+        "p99": {
+          "min": 95.77,
+          "median": 108.882,
+          "max": 138.286
+        },
+        "rps": {
+          "min": 6.556,
+          "median": 9.466,
+          "max": 9.757
+        },
+        "meanBytes": {
+          "min": 193,
+          "median": 193,
+          "max": 193
+        }
+      },
+      "unexpected": {
+        "samples": 0,
+        "mean": null,
+        "p50": null,
+        "p95": null,
+        "p99": null,
+        "rps": {
+          "min": 0,
+          "median": 0,
+          "max": 0
+        },
+        "meanBytes": null
+      }
+    },
+    {
+      "scenario": "mixed-write-control",
+      "users": 10,
+      "repeats": 3,
+      "requests": 90,
+      "logical": 75,
+      "httpSuccess": 75,
+      "validRuns": 3,
+      "totalRps": {
+        "min": 52.017,
+        "median": 57.266,
+        "max": 57.907
+      },
+      "sqlPerRequest": {
+        "min": 46.267,
+        "median": 46.267,
+        "max": 46.267
+      },
+      "backendCpuCores": {
+        "min": 0.944,
+        "median": 0.95,
+        "max": 1.165
+      },
+      "postgresCpuCores": {
+        "min": 0.883,
+        "median": 0.925,
+        "max": 1.038
+      },
+      "backendMemoryMiB": {
+        "min": 303.934,
+        "median": 304.166,
+        "max": 304.746
+      },
+      "postgresMemoryMiB": {
+        "min": 119.023,
+        "median": 128.873,
+        "max": 139.094
+      },
+      "generatorCores": {
+        "min": 0.135,
+        "median": 0.149,
+        "max": 0.151
+      },
+      "loopP95Ms": {
+        "min": 17.498,
+        "median": 18.629,
+        "max": 20.267
+      },
+      "poolSamples": 9,
+      "maxPoolActive": {
+        "min": 5,
+        "median": 5,
+        "max": 5
+      },
+      "maxPoolWaiting": {
+        "min": 5,
+        "median": 5,
+        "max": 5
+      },
+      "postgresSamples": 9,
+      "maxPostgresActive": {
+        "min": 4,
+        "median": 4,
+        "max": 5
+      },
+      "maxLockWaiters": {
+        "min": 4,
+        "median": 4,
+        "max": 4
+      },
+      "waitEvents": [
+        "ClientRead",
+        "WalInitWrite",
+        "WalSync",
+        "transactionid",
+        "tuple"
+      ],
+      "observerErrors": 0,
+      "selectedSql": {
+        "booking_day_insert_attempt": {
+          "callsPerRequest": {
+            "min": 1,
+            "median": 1,
+            "max": 1
+          },
+          "msPerRequest": {
+            "min": 0.07,
+            "median": 0.071,
+            "max": 0.083
+          }
+        },
+        "booking_day_prepared": {
+          "callsPerRequest": {
+            "min": 1,
+            "median": 1,
+            "max": 1
+          },
+          "msPerRequest": {
+            "min": 0.025,
+            "median": 0.026,
+            "max": 0.037
+          }
+        },
+        "booking_day_row_lock": {
+          "callsPerRequest": {
+            "min": 1,
+            "median": 1,
+            "max": 1
+          },
+          "msPerRequest": {
+            "min": 0.029,
+            "median": 0.029,
+            "max": 0.03
+          }
+        },
+        "directory_guard": {
+          "callsPerRequest": {
+            "min": 1,
+            "median": 1,
+            "max": 1
+          },
+          "msPerRequest": {
+            "min": 50.046,
+            "median": 52.048,
+            "max": 59.153
+          }
+        },
+        "team_by_id": {
+          "callsPerRequest": {
+            "min": 1,
+            "median": 1,
+            "max": 1
+          },
+          "msPerRequest": {
+            "min": 0.011,
+            "median": 0.013,
+            "max": 0.014
+          }
+        },
+        "transaction_begin": {
+          "callsPerRequest": {
+            "min": 6,
+            "median": 6,
+            "max": 6
+          },
+          "msPerRequest": {
+            "min": 0.005,
+            "median": 0.005,
+            "max": 0.007
+          }
+        }
+      },
+      "gcCountObserved": {
+        "min": 0,
+        "median": 0,
+        "max": 1
+      },
+      "gcMsObserved": {
+        "min": 0,
+        "median": 0,
+        "max": 5
+      },
+      "maxHeapMiB": {
+        "min": 51.737,
+        "median": 56.295,
+        "max": 58.901
+      },
+      "read": {
+        "samples": 0,
+        "mean": null,
+        "p50": null,
+        "p95": null,
+        "p99": null,
+        "rps": {
+          "min": 0,
+          "median": 0,
+          "max": 0
+        },
+        "meanBytes": null
+      },
+      "personal": {
+        "samples": 60,
+        "mean": {
+          "min": 150.61,
+          "median": 164.469,
+          "max": 179.492
+        },
+        "p50": {
+          "min": 138.715,
+          "median": 154.548,
+          "max": 154.94
+        },
+        "p95": {
+          "min": 227.127,
+          "median": 239.244,
+          "max": 298.514
+        },
+        "p99": {
+          "min": 231.034,
+          "median": 241.808,
+          "max": 348.315
+        },
+        "rps": {
+          "min": 34.678,
+          "median": 38.178,
+          "max": 38.605
+        },
+        "meanBytes": {
+          "min": 653.6,
+          "median": 653.75,
+          "max": 653.85
+        }
+      },
+      "team": {
+        "samples": 15,
+        "mean": {
+          "min": 136.704,
+          "median": 168.99,
+          "max": 210.119
+        },
+        "p50": {
+          "min": 139.898,
+          "median": 140.348,
+          "max": 158.113
+        },
+        "p95": {
+          "min": 221.765,
+          "median": 287.876,
+          "max": 331.086
+        },
+        "p99": {
+          "min": 221.765,
+          "median": 287.876,
+          "max": 331.086
+        },
+        "rps": {
+          "min": 8.669,
+          "median": 9.544,
+          "max": 9.651
+        },
+        "meanBytes": {
+          "min": 740.8,
+          "median": 741,
+          "max": 741
+        }
+      },
+      "replay": {
+        "samples": 0,
+        "mean": null,
+        "p50": null,
+        "p95": null,
+        "p99": null,
+        "rps": {
+          "min": 0,
+          "median": 0,
+          "max": 0
+        },
+        "meanBytes": null
+      },
+      "conflict": {
+        "samples": 15,
+        "mean": {
+          "min": 128.248,
+          "median": 128.307,
+          "max": 157.491
+        },
+        "p50": {
+          "min": 114.354,
+          "median": 121.764,
+          "max": 146.783
+        },
+        "p95": {
+          "min": 176.418,
+          "median": 196.856,
+          "max": 212.212
+        },
+        "p99": {
+          "min": 176.418,
+          "median": 196.856,
+          "max": 212.212
+        },
+        "rps": {
+          "min": 8.669,
+          "median": 9.544,
+          "max": 9.651
+        },
+        "meanBytes": {
+          "min": 193,
+          "median": 193,
+          "max": 193
+        }
+      },
+      "unexpected": {
+        "samples": 0,
+        "mean": null,
+        "p50": null,
+        "p95": null,
+        "p99": null,
+        "rps": {
+          "min": 0,
+          "median": 0,
+          "max": 0
+        },
+        "meanBytes": null
+      }
+    },
+    {
+      "scenario": "mixed-write-control",
+      "users": 30,
+      "repeats": 3,
+      "requests": 90,
+      "logical": 75,
+      "httpSuccess": 75,
+      "validRuns": 3,
+      "totalRps": {
+        "min": 45.346,
+        "median": 47.873,
+        "max": 68.875
+      },
+      "sqlPerRequest": {
+        "min": 46.267,
+        "median": 46.267,
+        "max": 46.333
+      },
+      "backendCpuCores": {
+        "min": 0.852,
+        "median": 0.999,
+        "max": 1.064
+      },
+      "postgresCpuCores": {
+        "min": 0.9,
+        "median": 0.998,
+        "max": 1.081
+      },
+      "backendMemoryMiB": {
+        "min": 300.957,
+        "median": 304.176,
+        "max": 305.043
+      },
+      "postgresMemoryMiB": {
+        "min": 135.207,
+        "median": 138.865,
+        "max": 139.75
+      },
+      "generatorCores": {
+        "min": 0.037,
+        "median": 0.07,
+        "max": 0.124
+      },
+      "loopP95Ms": {
+        "min": 16.081,
+        "median": 20.185,
+        "max": 20.382
+      },
+      "poolSamples": 8,
+      "maxPoolActive": {
+        "min": 5,
+        "median": 5,
+        "max": 5
+      },
+      "maxPoolWaiting": {
+        "min": 22,
+        "median": 25,
+        "max": 25
+      },
+      "postgresSamples": 8,
+      "maxPostgresActive": {
+        "min": 3,
+        "median": 4,
+        "max": 4
+      },
+      "maxLockWaiters": {
+        "min": 3,
+        "median": 4,
+        "max": 4
+      },
+      "waitEvents": [
+        "ClientRead",
+        "transactionid",
+        "tuple"
+      ],
+      "observerErrors": 0,
+      "selectedSql": {
+        "booking_day_insert_attempt": {
+          "callsPerRequest": {
+            "min": 1,
+            "median": 1,
+            "max": 1
+          },
+          "msPerRequest": {
+            "min": 0.062,
+            "median": 0.067,
+            "max": 0.089
+          }
+        },
+        "booking_day_prepared": {
+          "callsPerRequest": {
+            "min": 1,
+            "median": 1,
+            "max": 1
+          },
+          "msPerRequest": {
+            "min": 0.022,
+            "median": 0.03,
+            "max": 0.031
+          }
+        },
+        "booking_day_row_lock": {
+          "callsPerRequest": {
+            "min": 1,
+            "median": 1,
+            "max": 1
+          },
+          "msPerRequest": {
+            "min": 0.027,
+            "median": 0.029,
+            "max": 0.029
+          }
+        },
+        "directory_guard": {
+          "callsPerRequest": {
+            "min": 1,
+            "median": 1,
+            "max": 1
+          },
+          "msPerRequest": {
+            "min": 41.376,
+            "median": 60.832,
+            "max": 63.22
+          }
+        },
+        "team_by_id": {
+          "callsPerRequest": {
+            "min": 1,
+            "median": 1,
+            "max": 1
+          },
+          "msPerRequest": {
+            "min": 0.014,
+            "median": 0.016,
+            "max": 0.035
+          }
+        },
+        "transaction_begin": {
+          "callsPerRequest": {
+            "min": 6,
+            "median": 6,
+            "max": 6
+          },
+          "msPerRequest": {
+            "min": 0.005,
+            "median": 0.006,
+            "max": 0.007
+          }
+        }
+      },
+      "gcCountObserved": {
+        "min": 0,
+        "median": 0,
+        "max": 1
+      },
+      "gcMsObserved": {
+        "min": 0,
+        "median": 0,
+        "max": 7
+      },
+      "maxHeapMiB": {
+        "min": 51.864,
+        "median": 58.461,
+        "max": 60.563
+      },
+      "read": {
+        "samples": 0,
+        "mean": null,
+        "p50": null,
+        "p95": null,
+        "p99": null,
+        "rps": {
+          "min": 0,
+          "median": 0,
+          "max": 0
+        },
+        "meanBytes": null
+      },
+      "personal": {
+        "samples": 60,
+        "mean": {
+          "min": 306.679,
+          "median": 451.622,
+          "max": 502.875
+        },
+        "p50": {
+          "min": 349.594,
+          "median": 432.308,
+          "max": 522.302
+        },
+        "p95": {
+          "min": 405.48,
+          "median": 610.072,
+          "max": 646.287
+        },
+        "p99": {
+          "min": 421.862,
+          "median": 625.597,
+          "max": 660.415
+        },
+        "rps": {
+          "min": 30.23,
+          "median": 31.916,
+          "max": 45.917
+        },
+        "meanBytes": {
+          "min": 653.75,
+          "median": 653.75,
+          "max": 653.75
+        }
+      },
+      "team": {
+        "samples": 15,
+        "mean": {
+          "min": 298.145,
+          "median": 440.57,
+          "max": 441.189
+        },
+        "p50": {
+          "min": 258.385,
+          "median": 412.62,
+          "max": 483.301
+        },
+        "p95": {
+          "min": 406.288,
+          "median": 520.551,
+          "max": 542.805
+        },
+        "p99": {
+          "min": 406.288,
+          "median": 520.551,
+          "max": 542.805
+        },
+        "rps": {
+          "min": 7.558,
+          "median": 7.979,
+          "max": 11.479
+        },
+        "meanBytes": {
+          "min": 741.8,
+          "median": 741.8,
+          "max": 742.8
+        }
+      },
+      "replay": {
+        "samples": 0,
+        "mean": null,
+        "p50": null,
+        "p95": null,
+        "p99": null,
+        "rps": {
+          "min": 0,
+          "median": 0,
+          "max": 0
+        },
+        "meanBytes": null
+      },
+      "conflict": {
+        "samples": 15,
+        "mean": {
+          "min": 371.627,
+          "median": 500.4,
+          "max": 525.779
+        },
+        "p50": {
+          "min": 411.208,
+          "median": 523.883,
+          "max": 591.234
+        },
+        "p95": {
+          "min": 433.644,
+          "median": 561.839,
+          "max": 611.592
+        },
+        "p99": {
+          "min": 433.644,
+          "median": 561.839,
+          "max": 611.592
+        },
+        "rps": {
+          "min": 7.558,
+          "median": 7.979,
+          "max": 11.479
+        },
+        "meanBytes": {
+          "min": 193,
+          "median": 193,
+          "max": 193
+        }
+      },
+      "unexpected": {
+        "samples": 0,
+        "mean": null,
+        "p50": null,
+        "p95": null,
+        "p99": null,
+        "rps": {
+          "min": 0,
+          "median": 0,
+          "max": 0
+        },
+        "meanBytes": null
+      }
+    },
+    {
+      "scenario": "mixed",
+      "users": 1,
+      "repeats": 3,
+      "requests": 450,
+      "logical": 75,
+      "httpSuccess": 435,
+      "validRuns": 3,
+      "totalRps": {
+        "min": 36.146,
+        "median": 40.962,
+        "max": 42.007
+      },
+      "sqlPerRequest": {
+        "min": 33.987,
+        "median": 33.987,
+        "max": 33.987
+      },
+      "backendCpuCores": {
+        "min": 0.468,
+        "median": 0.505,
+        "max": 0.582
+      },
+      "postgresCpuCores": {
+        "min": 0.314,
+        "median": 0.314,
+        "max": 0.322
+      },
+      "backendMemoryMiB": {
+        "min": 300.25,
+        "median": 301.418,
+        "max": 308.676
+      },
+      "postgresMemoryMiB": {
+        "min": 136.512,
+        "median": 140.008,
+        "max": 140.465
+      },
+      "generatorCores": {
+        "min": 0.061,
+        "median": 0.064,
+        "max": 0.079
+      },
+      "loopP95Ms": {
+        "min": 19.726,
+        "median": 20.349,
+        "max": 20.414
+      },
+      "poolSamples": 55,
+      "maxPoolActive": {
+        "min": 1,
+        "median": 1,
+        "max": 1
+      },
+      "maxPoolWaiting": {
+        "min": 0,
+        "median": 0,
+        "max": 0
+      },
+      "postgresSamples": 57,
+      "maxPostgresActive": {
+        "min": 1,
+        "median": 1,
+        "max": 1
+      },
+      "maxLockWaiters": {
+        "min": 0,
+        "median": 0,
+        "max": 0
+      },
+      "waitEvents": [
+        "ClientRead",
+        "WalSync"
+      ],
+      "observerErrors": 0,
+      "selectedSql": {
+        "booking_day_insert_attempt": {
+          "callsPerRequest": {
+            "min": 1,
+            "median": 1,
+            "max": 1
+          },
+          "msPerRequest": {
+            "min": 0.069,
+            "median": 0.074,
+            "max": 0.074
+          }
+        },
+        "booking_day_prepared": {
+          "callsPerRequest": {
+            "min": 1,
+            "median": 1,
+            "max": 1
+          },
+          "msPerRequest": {
+            "min": 0.025,
+            "median": 0.027,
+            "max": 0.029
+          }
+        },
+        "booking_day_row_lock": {
+          "callsPerRequest": {
+            "min": 1,
+            "median": 1,
+            "max": 1
+          },
+          "msPerRequest": {
+            "min": 0.023,
+            "median": 0.025,
+            "max": 0.026
+          }
+        },
+        "directory_guard": {
+          "callsPerRequest": {
+            "min": 1,
+            "median": 1,
+            "max": 1
+          },
+          "msPerRequest": {
+            "min": 0.022,
+            "median": 0.022,
+            "max": 0.028
+          }
+        },
+        "reservation_range": {
+          "callsPerRequest": {
+            "min": 0.8,
+            "median": 0.8,
+            "max": 0.8
+          },
+          "msPerRequest": {
+            "min": 0.053,
+            "median": 0.056,
+            "max": 0.059
+          }
+        },
+        "team_by_id": {
+          "callsPerRequest": {
+            "min": 4.933,
+            "median": 4.933,
+            "max": 4.933
+          },
+          "msPerRequest": {
+            "min": 0.047,
+            "median": 0.047,
+            "max": 0.059
+          }
+        },
+        "transaction_begin": {
+          "callsPerRequest": {
+            "min": 6,
+            "median": 6,
+            "max": 6
+          },
+          "msPerRequest": {
+            "min": 0.005,
+            "median": 0.006,
+            "max": 0.007
+          }
+        }
+      },
+      "gcCountObserved": {
+        "min": 2,
+        "median": 2,
+        "max": 3
+      },
+      "gcMsObserved": {
+        "min": 9,
+        "median": 14,
+        "max": 14
+      },
+      "maxHeapMiB": {
+        "min": 59.901,
+        "median": 60.314,
+        "max": 60.678
+      },
+      "read": {
+        "samples": 360,
+        "mean": {
+          "min": 21.756,
+          "median": 22.553,
+          "max": 25.687
+        },
+        "p50": {
+          "min": 21.417,
+          "median": 22.035,
+          "max": 25.38
+        },
+        "p95": {
+          "min": 27.539,
+          "median": 29.607,
+          "max": 34.605
+        },
+        "p99": {
+          "min": 31.21,
+          "median": 33.541,
+          "max": 39.899
+        },
+        "rps": {
+          "min": 28.917,
+          "median": 32.77,
+          "max": 33.606
+        },
+        "meanBytes": {
+          "min": 13116.267,
+          "median": 13116.275,
+          "max": 13116.275
+        }
+      },
+      "personal": {
+        "samples": 60,
+        "mean": {
+          "min": 29.968,
+          "median": 30.158,
+          "max": 33.196
+        },
+        "p50": {
+          "min": 28.468,
+          "median": 29.642,
+          "max": 31.977
+        },
+        "p95": {
+          "min": 34.861,
+          "median": 35.412,
+          "max": 39.239
+        },
+        "p99": {
+          "min": 36.421,
+          "median": 53.07,
+          "max": 59.587
+        },
+        "rps": {
+          "min": 4.819,
+          "median": 5.462,
+          "max": 5.601
+        },
+        "meanBytes": {
+          "min": 653.8,
+          "median": 653.8,
+          "max": 653.9
+        }
+      },
+      "team": {
+        "samples": 15,
+        "mean": {
+          "min": 35.303,
+          "median": 35.861,
+          "max": 44.435
+        },
+        "p50": {
+          "min": 31.205,
+          "median": 35.922,
+          "max": 43.635
+        },
+        "p95": {
+          "min": 46.471,
+          "median": 50.08,
+          "max": 55.114
+        },
+        "p99": {
+          "min": 46.471,
+          "median": 50.08,
+          "max": 55.114
+        },
+        "rps": {
+          "min": 1.205,
+          "median": 1.365,
+          "max": 1.4
+        },
+        "meanBytes": {
+          "min": 740.8,
+          "median": 741,
+          "max": 741
+        }
+      },
+      "replay": {
+        "samples": 0,
+        "mean": null,
+        "p50": null,
+        "p95": null,
+        "p99": null,
+        "rps": {
+          "min": 0,
+          "median": 0,
+          "max": 0
+        },
+        "meanBytes": null
+      },
+      "conflict": {
+        "samples": 15,
+        "mean": {
+          "min": 21.852,
+          "median": 22.187,
+          "max": 22.926
+        },
+        "p50": {
+          "min": 19.151,
+          "median": 22.939,
+          "max": 23.168
+        },
+        "p95": {
+          "min": 24.753,
+          "median": 27.506,
+          "max": 27.745
+        },
+        "p99": {
+          "min": 24.753,
+          "median": 27.506,
+          "max": 27.745
+        },
+        "rps": {
+          "min": 1.205,
+          "median": 1.365,
+          "max": 1.4
+        },
+        "meanBytes": {
+          "min": 193,
+          "median": 193,
+          "max": 193
+        }
+      },
+      "unexpected": {
+        "samples": 0,
+        "mean": null,
+        "p50": null,
+        "p95": null,
+        "p99": null,
+        "rps": {
+          "min": 0,
+          "median": 0,
+          "max": 0
+        },
+        "meanBytes": null
+      }
+    },
+    {
+      "scenario": "mixed",
+      "users": 5,
+      "repeats": 3,
+      "requests": 450,
+      "logical": 75,
+      "httpSuccess": 435,
+      "validRuns": 3,
+      "totalRps": {
+        "min": 100.199,
+        "median": 100.841,
+        "max": 118.048
+      },
+      "sqlPerRequest": {
+        "min": 34,
+        "median": 34.013,
+        "max": 34.02
+      },
+      "backendCpuCores": {
+        "min": 1.004,
+        "median": 1.013,
+        "max": 1.15
+      },
+      "postgresCpuCores": {
+        "min": 0.755,
+        "median": 0.785,
+        "max": 0.827
+      },
+      "backendMemoryMiB": {
+        "min": 298.762,
+        "median": 302.5,
+        "max": 303.582
+      },
+      "postgresMemoryMiB": {
+        "min": 139.832,
+        "median": 140,
+        "max": 140.438
+      },
+      "generatorCores": {
+        "min": 0.116,
+        "median": 0.157,
+        "max": 0.172
+      },
+      "loopP95Ms": {
+        "min": 18.17,
+        "median": 18.825,
+        "max": 20.3
+      },
+      "poolSamples": 21,
+      "maxPoolActive": {
+        "min": 5,
+        "median": 5,
+        "max": 5
+      },
+      "maxPoolWaiting": {
+        "min": 0,
+        "median": 0,
+        "max": 0
+      },
+      "postgresSamples": 21,
+      "maxPostgresActive": {
+        "min": 5,
+        "median": 5,
+        "max": 5
+      },
+      "maxLockWaiters": {
+        "min": 3,
+        "median": 3,
+        "max": 3
+      },
+      "waitEvents": [
+        "ClientRead",
+        "WALWrite",
+        "WalSync",
+        "transactionid",
+        "tuple"
+      ],
+      "observerErrors": 0,
+      "selectedSql": {
+        "booking_day_insert_attempt": {
+          "callsPerRequest": {
+            "min": 1,
+            "median": 1,
+            "max": 1
+          },
+          "msPerRequest": {
+            "min": 0.067,
+            "median": 0.071,
+            "max": 0.071
+          }
+        },
+        "booking_day_prepared": {
+          "callsPerRequest": {
+            "min": 1,
+            "median": 1,
+            "max": 1
+          },
+          "msPerRequest": {
+            "min": 0.021,
+            "median": 0.023,
+            "max": 0.024
+          }
+        },
+        "booking_day_row_lock": {
+          "callsPerRequest": {
+            "min": 1,
+            "median": 1,
+            "max": 1
+          },
+          "msPerRequest": {
+            "min": 0.026,
+            "median": 0.03,
+            "max": 0.03
+          }
+        },
+        "directory_guard": {
+          "callsPerRequest": {
+            "min": 1,
+            "median": 1,
+            "max": 1
+          },
+          "msPerRequest": {
+            "min": 18.812,
+            "median": 22.302,
+            "max": 23.35
+          }
+        },
+        "reservation_range": {
+          "callsPerRequest": {
+            "min": 0.8,
+            "median": 0.8,
+            "max": 0.8
+          },
+          "msPerRequest": {
+            "min": 0.054,
+            "median": 0.057,
+            "max": 0.061
+          }
+        },
+        "team_by_id": {
+          "callsPerRequest": {
+            "min": 4.513,
+            "median": 4.527,
+            "max": 4.533
+          },
+          "msPerRequest": {
+            "min": 0.048,
+            "median": 0.051,
+            "max": 0.053
+          }
+        },
+        "transaction_begin": {
+          "callsPerRequest": {
+            "min": 6,
+            "median": 6,
+            "max": 6
+          },
+          "msPerRequest": {
+            "min": 0.004,
+            "median": 0.005,
+            "max": 0.005
+          }
+        }
+      },
+      "gcCountObserved": {
+        "min": 2,
+        "median": 2,
+        "max": 3
+      },
+      "gcMsObserved": {
+        "min": 9,
+        "median": 9,
+        "max": 14
+      },
+      "maxHeapMiB": {
+        "min": 55.673,
+        "median": 56.924,
+        "max": 58.11
+      },
+      "read": {
+        "samples": 360,
+        "mean": {
+          "min": 40.193,
+          "median": 47.129,
+          "max": 48.162
+        },
+        "p50": {
+          "min": 38.734,
+          "median": 42.529,
+          "max": 45.116
+        },
+        "p95": {
+          "min": 64.027,
+          "median": 66.29,
+          "max": 83.77
+        },
+        "p99": {
+          "min": 77.411,
+          "median": 77.829,
+          "max": 90.237
+        },
+        "rps": {
+          "min": 80.159,
+          "median": 80.673,
+          "max": 94.438
+        },
+        "meanBytes": {
+          "min": 13109.867,
+          "median": 13112.625,
+          "max": 13114.925
+        }
+      },
+      "personal": {
+        "samples": 60,
+        "mean": {
+          "min": 45.561,
+          "median": 49.037,
+          "max": 51.693
+        },
+        "p50": {
+          "min": 43.547,
+          "median": 44.345,
+          "max": 48.469
+        },
+        "p95": {
+          "min": 55.07,
+          "median": 69.76,
+          "max": 73.873
+        },
+        "p99": {
+          "min": 64.145,
+          "median": 74.421,
+          "max": 75.329
+        },
+        "rps": {
+          "min": 13.36,
+          "median": 13.445,
+          "max": 15.74
+        },
+        "meanBytes": {
+          "min": 653.85,
+          "median": 653.85,
+          "max": 653.9
+        }
+      },
+      "team": {
+        "samples": 15,
+        "mean": {
+          "min": 49.733,
+          "median": 70.419,
+          "max": 73.092
+        },
+        "p50": {
+          "min": 41.977,
+          "median": 69.648,
+          "max": 73.768
+        },
+        "p95": {
+          "min": 78.453,
+          "median": 86.624,
+          "max": 87.605
+        },
+        "p99": {
+          "min": 78.453,
+          "median": 86.624,
+          "max": 87.605
+        },
+        "rps": {
+          "min": 3.34,
+          "median": 3.361,
+          "max": 3.935
+        },
+        "meanBytes": {
+          "min": 740.8,
+          "median": 740.8,
+          "max": 741
+        }
+      },
+      "replay": {
+        "samples": 0,
+        "mean": null,
+        "p50": null,
+        "p95": null,
+        "p99": null,
+        "rps": {
+          "min": 0,
+          "median": 0,
+          "max": 0
+        },
+        "meanBytes": null
+      },
+      "conflict": {
+        "samples": 15,
+        "mean": {
+          "min": 33.866,
+          "median": 37.786,
+          "max": 43.517
+        },
+        "p50": {
+          "min": 34.127,
+          "median": 37.065,
+          "max": 46.249
+        },
+        "p95": {
+          "min": 41.392,
+          "median": 46.034,
+          "max": 48.498
+        },
+        "p99": {
+          "min": 41.392,
+          "median": 46.034,
+          "max": 48.498
+        },
+        "rps": {
+          "min": 3.34,
+          "median": 3.361,
+          "max": 3.935
+        },
+        "meanBytes": {
+          "min": 193,
+          "median": 193,
+          "max": 193
+        }
+      },
+      "unexpected": {
+        "samples": 0,
+        "mean": null,
+        "p50": null,
+        "p95": null,
+        "p99": null,
+        "rps": {
+          "min": 0,
+          "median": 0,
+          "max": 0
+        },
+        "meanBytes": null
+      }
+    },
+    {
+      "scenario": "mixed",
+      "users": 10,
+      "repeats": 3,
+      "requests": 450,
+      "logical": 75,
+      "httpSuccess": 435,
+      "validRuns": 3,
+      "totalRps": {
+        "min": 92.205,
+        "median": 117.659,
+        "max": 123.426
+      },
+      "sqlPerRequest": {
+        "min": 33.913,
+        "median": 33.92,
+        "max": 33.927
+      },
+      "backendCpuCores": {
+        "min": 1.083,
+        "median": 1.146,
+        "max": 1.164
+      },
+      "postgresCpuCores": {
+        "min": 0.722,
+        "median": 0.819,
+        "max": 0.819
+      },
+      "backendMemoryMiB": {
+        "min": 303.098,
+        "median": 305.057,
+        "max": 310.281
+      },
+      "postgresMemoryMiB": {
+        "min": 139.129,
+        "median": 139.979,
+        "max": 140.98
+      },
+      "generatorCores": {
+        "min": 0.087,
+        "median": 0.193,
+        "max": 0.208
+      },
+      "loopP95Ms": {
+        "min": 17.22,
+        "median": 18.235,
+        "max": 18.514
+      },
+      "poolSamples": 20,
+      "maxPoolActive": {
+        "min": 5,
+        "median": 5,
+        "max": 5
+      },
+      "maxPoolWaiting": {
+        "min": 5,
+        "median": 5,
+        "max": 5
+      },
+      "postgresSamples": 21,
+      "maxPostgresActive": {
+        "min": 5,
+        "median": 5,
+        "max": 5
+      },
+      "maxLockWaiters": {
+        "min": 3,
+        "median": 4,
+        "max": 4
+      },
+      "waitEvents": [
+        "ClientRead",
+        "WALWrite",
+        "WalSync",
+        "transactionid",
+        "tuple"
+      ],
+      "observerErrors": 0,
+      "selectedSql": {
+        "booking_day_insert_attempt": {
+          "callsPerRequest": {
+            "min": 1,
+            "median": 1,
+            "max": 1
+          },
+          "msPerRequest": {
+            "min": 0.065,
+            "median": 0.072,
+            "max": 0.076
+          }
+        },
+        "booking_day_prepared": {
+          "callsPerRequest": {
+            "min": 1,
+            "median": 1,
+            "max": 1
+          },
+          "msPerRequest": {
+            "min": 0.023,
+            "median": 0.024,
+            "max": 0.025
+          }
+        },
+        "booking_day_row_lock": {
+          "callsPerRequest": {
+            "min": 1,
+            "median": 1,
+            "max": 1
+          },
+          "msPerRequest": {
+            "min": 0.024,
+            "median": 0.027,
+            "max": 0.029
+          }
+        },
+        "directory_guard": {
+          "callsPerRequest": {
+            "min": 1,
+            "median": 1,
+            "max": 1
+          },
+          "msPerRequest": {
+            "min": 21.772,
+            "median": 22.69,
+            "max": 30.49
+          }
+        },
+        "reservation_range": {
+          "callsPerRequest": {
+            "min": 0.8,
+            "median": 0.8,
+            "max": 0.8
+          },
+          "msPerRequest": {
+            "min": 0.054,
+            "median": 0.055,
+            "max": 0.06
+          }
+        },
+        "team_by_id": {
+          "callsPerRequest": {
+            "min": 4.46,
+            "median": 4.467,
+            "max": 4.473
+          },
+          "msPerRequest": {
+            "min": 0.045,
+            "median": 0.045,
+            "max": 0.055
+          }
+        },
+        "transaction_begin": {
+          "callsPerRequest": {
+            "min": 6,
+            "median": 6,
+            "max": 6
+          },
+          "msPerRequest": {
+            "min": 0.004,
+            "median": 0.004,
+            "max": 0.004
+          }
+        }
+      },
+      "gcCountObserved": {
+        "min": 1,
+        "median": 2,
+        "max": 2
+      },
+      "gcMsObserved": {
+        "min": 4,
+        "median": 8,
+        "max": 10
+      },
+      "maxHeapMiB": {
+        "min": 57.619,
+        "median": 60.042,
+        "max": 60.222
+      },
+      "read": {
+        "samples": 360,
+        "mean": {
+          "min": 73.969,
+          "median": 80.3,
+          "max": 102.99
+        },
+        "p50": {
+          "min": 70.046,
+          "median": 77.456,
+          "max": 88.835
+        },
+        "p95": {
+          "min": 104.428,
+          "median": 112.932,
+          "max": 194.729
+        },
+        "p99": {
+          "min": 123.361,
+          "median": 129.446,
+          "max": 282.589
+        },
+        "rps": {
+          "min": 73.764,
+          "median": 94.127,
+          "max": 98.741
+        },
+        "meanBytes": {
+          "min": 13052.808,
+          "median": 13076.125,
+          "max": 13100.825
+        }
+      },
+      "personal": {
+        "samples": 60,
+        "mean": {
+          "min": 90.854,
+          "median": 93.48,
+          "max": 111.996
+        },
+        "p50": {
+          "min": 85.769,
+          "median": 89.297,
+          "max": 90.923
+        },
+        "p95": {
+          "min": 112.912,
+          "median": 123.823,
+          "max": 214.423
+        },
+        "p99": {
+          "min": 126.772,
+          "median": 134.75,
+          "max": 311.774
+        },
+        "rps": {
+          "min": 12.294,
+          "median": 15.688,
+          "max": 16.457
+        },
+        "meanBytes": {
+          "min": 653.7,
+          "median": 653.85,
+          "max": 653.9
+        }
+      },
+      "team": {
+        "samples": 15,
+        "mean": {
+          "min": 103.187,
+          "median": 105.821,
+          "max": 117.646
+        },
+        "p50": {
+          "min": 104.415,
+          "median": 113.062,
+          "max": 116.325
+        },
+        "p95": {
+          "min": 121.65,
+          "median": 127.747,
+          "max": 149.683
+        },
+        "p99": {
+          "min": 121.65,
+          "median": 127.747,
+          "max": 149.683
+        },
+        "rps": {
+          "min": 3.074,
+          "median": 3.922,
+          "max": 4.114
+        },
+        "meanBytes": {
+          "min": 740.8,
+          "median": 741,
+          "max": 741
+        }
+      },
+      "replay": {
+        "samples": 0,
+        "mean": null,
+        "p50": null,
+        "p95": null,
+        "p99": null,
+        "rps": {
+          "min": 0,
+          "median": 0,
+          "max": 0
+        },
+        "meanBytes": null
+      },
+      "conflict": {
+        "samples": 15,
+        "mean": {
+          "min": 57.479,
+          "median": 67.69,
+          "max": 123.116
+        },
+        "p50": {
+          "min": 57.084,
+          "median": 66.573,
+          "max": 126.675
+        },
+        "p95": {
+          "min": 75.135,
+          "median": 92.351,
+          "max": 212.637
+        },
+        "p99": {
+          "min": 75.135,
+          "median": 92.351,
+          "max": 212.637
+        },
+        "rps": {
+          "min": 3.074,
+          "median": 3.922,
+          "max": 4.114
+        },
+        "meanBytes": {
+          "min": 193,
+          "median": 193,
+          "max": 193
+        }
+      },
+      "unexpected": {
+        "samples": 0,
+        "mean": null,
+        "p50": null,
+        "p95": null,
+        "p99": null,
+        "rps": {
+          "min": 0,
+          "median": 0,
+          "max": 0
+        },
+        "meanBytes": null
+      }
+    },
+    {
+      "scenario": "mixed",
+      "users": 30,
+      "repeats": 3,
+      "requests": 450,
+      "logical": 75,
+      "httpSuccess": 435,
+      "validRuns": 3,
+      "totalRps": {
+        "min": 72.359,
+        "median": 99.755,
+        "max": 105.459
+      },
+      "sqlPerRequest": {
+        "min": 32.607,
+        "median": 32.633,
+        "max": 32.707
+      },
+      "backendCpuCores": {
+        "min": 0.87,
+        "median": 0.931,
+        "max": 0.991
+      },
+      "postgresCpuCores": {
+        "min": 0.742,
+        "median": 0.775,
+        "max": 0.82
+      },
+      "backendMemoryMiB": {
+        "min": 303.008,
+        "median": 306.721,
+        "max": 307.523
+      },
+      "postgresMemoryMiB": {
+        "min": 139.332,
+        "median": 139.793,
+        "max": 140.164
+      },
+      "generatorCores": {
+        "min": 0.143,
+        "median": 0.187,
+        "max": 0.198
+      },
+      "loopP95Ms": {
+        "min": 17.695,
+        "median": 17.826,
+        "max": 20.414
+      },
+      "poolSamples": 25,
+      "maxPoolActive": {
+        "min": 5,
+        "median": 5,
+        "max": 5
+      },
+      "maxPoolWaiting": {
+        "min": 25,
+        "median": 25,
+        "max": 25
+      },
+      "postgresSamples": 26,
+      "maxPostgresActive": {
+        "min": 5,
+        "median": 5,
+        "max": 5
+      },
+      "maxLockWaiters": {
+        "min": 3,
+        "median": 4,
+        "max": 4
+      },
+      "waitEvents": [
+        "ClientRead",
+        "WALWrite",
+        "WalSync",
+        "transactionid",
+        "tuple"
+      ],
+      "observerErrors": 0,
+      "selectedSql": {
+        "booking_day_insert_attempt": {
+          "callsPerRequest": {
+            "min": 1,
+            "median": 1,
+            "max": 1
+          },
+          "msPerRequest": {
+            "min": 0.069,
+            "median": 0.074,
+            "max": 0.086
+          }
+        },
+        "booking_day_prepared": {
+          "callsPerRequest": {
+            "min": 1,
+            "median": 1,
+            "max": 1
+          },
+          "msPerRequest": {
+            "min": 0.024,
+            "median": 0.027,
+            "max": 0.03
+          }
+        },
+        "booking_day_row_lock": {
+          "callsPerRequest": {
+            "min": 1,
+            "median": 1,
+            "max": 1
+          },
+          "msPerRequest": {
+            "min": 0.028,
+            "median": 0.028,
+            "max": 0.038
+          }
+        },
+        "directory_guard": {
+          "callsPerRequest": {
+            "min": 1,
+            "median": 1,
+            "max": 1
+          },
+          "msPerRequest": {
+            "min": 24.919,
+            "median": 26.752,
+            "max": 38.176
+          }
+        },
+        "reservation_range": {
+          "callsPerRequest": {
+            "min": 0.8,
+            "median": 0.8,
+            "max": 0.8
+          },
+          "msPerRequest": {
+            "min": 0.055,
+            "median": 0.059,
+            "max": 0.064
+          }
+        },
+        "team_by_id": {
+          "callsPerRequest": {
+            "min": 3.287,
+            "median": 3.3,
+            "max": 3.387
+          },
+          "msPerRequest": {
+            "min": 0.038,
+            "median": 0.04,
+            "max": 0.059
+          }
+        },
+        "transaction_begin": {
+          "callsPerRequest": {
+            "min": 6,
+            "median": 6,
+            "max": 6
+          },
+          "msPerRequest": {
+            "min": 0.005,
+            "median": 0.005,
+            "max": 0.006
+          }
+        }
+      },
+      "gcCountObserved": {
+        "min": 2,
+        "median": 2,
+        "max": 2
+      },
+      "gcMsObserved": {
+        "min": 10,
+        "median": 10,
+        "max": 11
+      },
+      "maxHeapMiB": {
+        "min": 59.352,
+        "median": 59.659,
+        "max": 60.476
+      },
+      "read": {
+        "samples": 360,
+        "mean": {
+          "min": 250.222,
+          "median": 251.776,
+          "max": 364.724
+        },
+        "p50": {
+          "min": 236.28,
+          "median": 240.047,
+          "max": 343.743
+        },
+        "p95": {
+          "min": 407.607,
+          "median": 439.177,
+          "max": 627.533
+        },
+        "p99": {
+          "min": 471.379,
+          "median": 515.36,
+          "max": 740.772
+        },
+        "rps": {
+          "min": 57.887,
+          "median": 79.804,
+          "max": 84.367
+        },
+        "meanBytes": {
+          "min": 12732.758,
+          "median": 12864.192,
+          "max": 12870.858
+        }
+      },
+      "personal": {
+        "samples": 60,
+        "mean": {
+          "min": 266.197,
+          "median": 294.714,
+          "max": 421.017
+        },
+        "p50": {
+          "min": 277.633,
+          "median": 285.019,
+          "max": 381.596
+        },
+        "p95": {
+          "min": 395.759,
+          "median": 531.131,
+          "max": 760.265
+        },
+        "p99": {
+          "min": 438.609,
+          "median": 615.064,
+          "max": 776.302
+        },
+        "rps": {
+          "min": 9.648,
+          "median": 13.301,
+          "max": 14.061
+        },
+        "meanBytes": {
+          "min": 653.75,
+          "median": 653.85,
+          "max": 653.9
+        }
+      },
+      "team": {
+        "samples": 15,
+        "mean": {
+          "min": 221.082,
+          "median": 259.682,
+          "max": 336.781
+        },
+        "p50": {
+          "min": 179.171,
+          "median": 233.894,
+          "max": 338.891
+        },
+        "p95": {
+          "min": 372.254,
+          "median": 392.201,
+          "max": 503.87
+        },
+        "p99": {
+          "min": 372.254,
+          "median": 392.201,
+          "max": 503.87
+        },
+        "rps": {
+          "min": 2.412,
+          "median": 3.325,
+          "max": 3.515
+        },
+        "meanBytes": {
+          "min": 740.4,
+          "median": 741.2,
+          "max": 742.6
+        }
+      },
+      "replay": {
+        "samples": 0,
+        "mean": null,
+        "p50": null,
+        "p95": null,
+        "p99": null,
+        "rps": {
+          "min": 0,
+          "median": 0,
+          "max": 0
+        },
+        "meanBytes": null
+      },
+      "conflict": {
+        "samples": 15,
+        "mean": {
+          "min": 297.952,
+          "median": 363.481,
+          "max": 391.463
+        },
+        "p50": {
+          "min": 238.505,
+          "median": 423.982,
+          "max": 424.457
+        },
+        "p95": {
+          "min": 489.196,
+          "median": 494.303,
+          "max": 516.213
+        },
+        "p99": {
+          "min": 489.196,
+          "median": 494.303,
+          "max": 516.213
+        },
+        "rps": {
+          "min": 2.412,
+          "median": 3.325,
+          "max": 3.515
+        },
+        "meanBytes": {
+          "min": 193,
+          "median": 193,
+          "max": 193
+        }
+      },
+      "unexpected": {
+        "samples": 0,
+        "mean": null,
+        "p50": null,
+        "p95": null,
+        "p99": null,
+        "rps": {
+          "min": 0,
+          "median": 0,
+          "max": 0
+        },
+        "meanBytes": null
+      }
+    }
+  ]
+}
