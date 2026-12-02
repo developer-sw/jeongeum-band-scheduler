@@ -11,6 +11,7 @@ import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.sql.Connection;
 import java.sql.DriverManager;
+import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
@@ -29,10 +30,14 @@ import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.SingleConnectionDataSource;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
@@ -613,6 +618,61 @@ class DirectoryIntegrationTest {
     }
 
     @Test
+    void profileReadsAndLocksWorkWithoutPermissionToSelectPasswordHashes() throws Exception {
+        // A transaction-local fixture role makes PostgreSQL itself check the SELECT lists.
+        try (Connection connection = fixtureConnection("public")) {
+            connection.setAutoCommit(false);
+            try (var sql = connection.createStatement()) {
+                sql.execute("CREATE ROLE profile_projection_reader NOLOGIN");
+                sql.execute("GRANT USAGE ON SCHEMA public TO profile_projection_reader");
+                sql.execute("GRANT SELECT (id, login_id, display_name, global_role, status, created_at, version), "
+                        + "UPDATE (version) ON users TO profile_projection_reader");
+                sql.execute("GRANT SELECT (id, user_id) ON roster_entries TO profile_projection_reader");
+                sql.execute("SET LOCAL ROLE profile_projection_reader");
+                var restricted = new JdbcTemplate(new SingleConnectionDataSource(connection, true));
+                assertEquals(false, restricted.queryForObject(
+                        "SELECT has_column_privilege(current_user, 'users', 'password_hash', 'SELECT')", Boolean.class));
+                var beforeWildcardRead = connection.setSavepoint();
+                try (var wildcardRead = connection.prepareStatement("SELECT * FROM users WHERE id = ?")) {
+                    wildcardRead.setLong(1, admin.id());
+                    assertEquals("42501", assertThrows(SQLException.class, wildcardRead::executeQuery).getSQLState());
+                }
+                connection.rollback(beforeWildcardRead);
+                var profiles = new MemberRepository(restricted);
+                assertEquals(admin, profiles.findById(admin.id()).orElseThrow());
+                assertEquals(admin, profiles.lockById(admin.id()).orElseThrow());
+                assertEquals(profiles.adminResponse(admin.id()), profiles.listAdminMembers().getFirst());
+            } finally {
+                connection.rollback();
+            }
+        }
+    }
+
+    @Test
+    void verifiedLoginRequiresTheSameCredentialAndAnActiveAccount() {
+        var previous = members.findLoginCredential(admin.loginId()).orElseThrow();
+        assertTrue(members.lockForVerifiedLogin(previous).isPresent());
+        jdbc.update("UPDATE users SET password_hash = ? WHERE id = ?", passwords.encode(uniqueLogin()), admin.id());
+        assertTrue(members.lockForVerifiedLogin(previous).isEmpty());
+        var current = members.findLoginCredential(admin.loginId()).orElseThrow();
+        assertTrue(members.lockForVerifiedLogin(current).isPresent());
+        jdbc.update("UPDATE users SET status = 'INACTIVE' WHERE id = ?", admin.id());
+        assertTrue(members.lockForVerifiedLogin(current).isEmpty());
+    }
+
+    @Test
+    @ExtendWith(OutputCaptureExtension.class)
+    void deniedRosterWriteKeepsSubmittedNameOutOfResponseAndApplicationConsole(CapturedOutput output) throws Exception {
+        var member = authenticated(account("MEMBER"));
+        String marker = UUID.randomUUID().toString();
+        var denied = member.mutate("POST", "/api/v1/roster", Map.of("name", marker));
+        assertError(denied, 403, "FORBIDDEN");
+        assertFalse(denied.body().contains(marker));
+        assertFalse(output.getAll().contains(marker));
+        assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM roster_entries WHERE name = ?", Integer.class, marker));
+    }
+
+    @Test
     void directoryReadsHideOtherTeamMembersAndRequireActiveAccountAndAdminForRosterAndAccounts() throws Exception {
         JsonNode person = roster("개인정보 합성 대상");
         JsonNode own = team("개인정보 자기 조", "REGULAR");
@@ -758,7 +818,9 @@ class DirectoryIntegrationTest {
         assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM invitation_codes WHERE used_at IS NOT NULL AND revoked_at IS NOT NULL",
                 Integer.class));
         String linked = jdbc.queryForObject("SELECT user_id::text FROM roster_entries WHERE id = ?", String.class, id(person));
-        assertEquals(signupWon ? members.findByLoginId(login).orElseThrow().id() : existing.id(), Long.parseLong(linked));
+        long expectedId = signupWon ? jdbc.queryForObject("SELECT id FROM users WHERE login_id = ?", Long.class, login)
+                : existing.id();
+        assertEquals(expectedId, Long.parseLong(linked));
     }
 
     @Test

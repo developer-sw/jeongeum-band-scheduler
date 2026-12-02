@@ -135,7 +135,7 @@ class AuthenticationIntegrationTest {
                 """, byte[].class, currentSession,
                 HttpSessionSecurityContextRepository.SPRING_SECURITY_CONTEXT_KEY), StandardCharsets.ISO_8859_1);
         assertFalse(storedBytes.contains(password));
-        assertFalse(storedBytes.contains(members.findByLoginId(loginId).orElseThrow().passwordHash()));
+        assertFalse(storedBytes.contains(members.findLoginCredential(loginId).orElseThrow().passwordHash()));
         assertError(member.send("POST", "/api/v1/auth/logout", Map.of(), beforeLoginCsrf), 403, "CSRF_INVALID");
         assertEquals(200, member.get("/api/v1/auth/me").statusCode());
         assertError(member.get("/api/v1/invitations"), 403, "FORBIDDEN");
@@ -302,17 +302,21 @@ class AuthenticationIntegrationTest {
                     POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword());
                 ExecutorService executor = Executors.newSingleThreadExecutor()) {
             connection.setAutoCommit(false);
-            try (var lock = connection.prepareStatement("SELECT id FROM users WHERE id = ? FOR NO KEY UPDATE")) {
+            int holderPid;
+            try (var lock = connection.prepareStatement("SELECT pg_backend_pid() FROM users WHERE id = ? FOR NO KEY UPDATE")) {
                 lock.setLong(1, admin.id());
-                try (var rows = lock.executeQuery()) { assertTrue(rows.next()); }
+                try (var rows = lock.executeQuery()) {
+                    assertTrue(rows.next());
+                    holderPid = rows.getInt(1);
+                }
             }
             var issuing = executor.submit(() -> administrator.send("POST", "/api/v1/invitations",
                     Map.of("recipientName", "합성 대상"), csrf));
             org.awaitility.Awaitility.await().atMost(Duration.ofSeconds(10)).until(() ->
                     Boolean.TRUE.equals(jdbc.queryForObject("""
-                            SELECT EXISTS(SELECT 1 FROM pg_stat_activity WHERE wait_event_type = 'Lock'
-                                AND query LIKE 'SELECT * FROM users WHERE id = % FOR NO KEY UPDATE')
-                            """, Boolean.class)));
+                            SELECT EXISTS(SELECT 1 FROM pg_stat_activity WHERE datname = current_database()
+                                AND wait_event_type = 'Lock' AND ? = ANY(pg_blocking_pids(pid)))
+                            """, Boolean.class, holderPid)));
             try (var update = connection.prepareStatement(
                     "UPDATE users SET global_role = 'MEMBER', version = version + 1 WHERE id = ?")) {
                 update.setLong(1, admin.id());
