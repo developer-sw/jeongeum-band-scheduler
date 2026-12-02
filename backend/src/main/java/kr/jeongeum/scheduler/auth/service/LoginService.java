@@ -33,7 +33,7 @@ public class LoginService {
     }
 
     private Member verify(String loginId, String password) {
-        Member candidate = members.findByLoginId(loginId).orElse(null);
+        var candidate = members.findLoginCredential(loginId).orElse(null);
         boolean validPasswordInput = password != null && password.getBytes(StandardCharsets.UTF_8).length <= 72
                 && password.indexOf('\0') < 0;
         String candidatePassword = validPasswordInput ? password : "invalid-password-input";
@@ -42,11 +42,7 @@ public class LoginService {
         if (candidate == null || !validPasswordInput || !matches) {
             throw invalidCredentials();
         }
-        Member current = members.lockById(candidate.id()).orElse(null);
-        if (current == null || !current.active() || !current.passwordHash().equals(candidate.passwordHash())) {
-            throw invalidCredentials();
-        }
-        return current;
+        return members.lockForVerifiedLogin(candidate).orElseThrow(LoginService::invalidCredentials);
     }
 
     private static ApiException invalidCredentials() {

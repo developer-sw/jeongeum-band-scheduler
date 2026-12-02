@@ -22,6 +22,7 @@ import java.util.HashMap;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -131,8 +132,12 @@ class PushIntegrationTest {
         JsonNode first=success(owner.client().write("POST",SUBS,body("a")),201); Client second=login(owner.member());
         JsonNode other=success(second.write("POST",SUBS,body("b")),201);
         JsonNode list=success(owner.client().get(SUBS),200).get("subscriptions"); assertEquals(2,list.size());
+        assertEquals(Set.of("id", "deviceName", "active", "currentDevice", "bindingVersion", "createdAt", "updatedAt"),
+                Set.copyOf(list.get(0).propertyNames()));
         assertFalse(list.valueStream().filter(n -> n.get("id").equals(other.get("id"))).findFirst().orElseThrow().get("currentDevice").asBoolean());
-        Person intruder=person(); assertError(intruder.client().write("DELETE",SUBS+"/"+first.get("id").asString(),null),404,"RESOURCE_NOT_FOUND");
+        Person intruder=person();
+        assertEquals(0, success(intruder.client().get(SUBS), 200).get("subscriptions").size());
+        assertError(intruder.client().write("DELETE",SUBS+"/"+first.get("id").asString(),null),404,"RESOURCE_NOT_FOUND");
         success(owner.client().write("DELETE",SUBS+"/"+first.get("id").asString(),null),204);
         success(owner.client().write("DELETE",SUBS+"/"+first.get("id").asString(),null),204);
         assertEquals(1,jdbc.queryForObject("SELECT count(*) FROM push_subscriptions WHERE active",Integer.class));

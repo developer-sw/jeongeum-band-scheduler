@@ -12,8 +12,9 @@ import org.springframework.stereotype.Repository;
 
 @Repository
 public class MemberRepository {
+    private static final String MEMBER_COLUMNS = "id, login_id, display_name, global_role, status, created_at, version";
     private static final RowMapper<Member> MAPPER = (row, index) -> new Member(row.getLong("id"),
-            row.getString("login_id"), row.getString("password_hash"), row.getString("display_name"),
+            row.getString("login_id"), row.getString("display_name"),
             row.getString("global_role"), row.getString("status"),
             row.getTimestamp("created_at").toInstant(), row.getLong("version"));
     private final JdbcTemplate jdbc;
@@ -21,21 +22,39 @@ public class MemberRepository {
             row.getString("id"), row.getString("login_id"), row.getString("display_name"),
             row.getString("global_role"), row.getString("status"), row.getString("roster_entry_id"), row.getLong("version"));
     private static final String ADMIN_SQL = """
-            SELECT u.*, r.id AS roster_entry_id FROM users u LEFT JOIN roster_entries r ON r.user_id = u.id
+            SELECT u.id, u.login_id, u.display_name, u.global_role, u.status, u.version, r.id AS roster_entry_id
+            FROM users u LEFT JOIN roster_entries r ON r.user_id = u.id
             """;
 
     public MemberRepository(JdbcTemplate jdbc) { this.jdbc = jdbc; }
 
-    public Optional<Member> findByLoginId(String loginId) {
-        return jdbc.query("SELECT * FROM users WHERE login_id = ?", MAPPER, loginId).stream().findFirst();
+    public record LoginCredential(long id, String passwordHash) {
+        @Override
+        public String toString() { return "LoginCredential[redacted]"; }
+    }
+
+    public Optional<LoginCredential> findLoginCredential(String loginId) {
+        return jdbc.query("SELECT id, password_hash FROM users WHERE login_id = ?",
+                (row, index) -> new LoginCredential(row.getLong("id"), row.getString("password_hash")),
+                loginId).stream().findFirst();
+    }
+
+    public Optional<Member> lockForVerifiedLogin(LoginCredential credential) {
+        return jdbc.query("SELECT " + MEMBER_COLUMNS + ", password_hash FROM users"
+                + " WHERE id = ? AND status = 'ACTIVE' FOR NO KEY UPDATE", row -> {
+                    if (!row.next() || !credential.passwordHash().equals(row.getString("password_hash"))) {
+                        return Optional.empty();
+                    }
+                    return Optional.of(MAPPER.mapRow(row, 0));
+                }, credential.id());
     }
 
     public Optional<Member> findById(long id) {
-        return jdbc.query("SELECT * FROM users WHERE id = ?", MAPPER, id).stream().findFirst();
+        return jdbc.query("SELECT " + MEMBER_COLUMNS + " FROM users WHERE id = ?", MAPPER, id).stream().findFirst();
     }
 
     public Optional<Member> lockById(long id) {
-        return jdbc.query("SELECT * FROM users WHERE id = ? FOR NO KEY UPDATE", MAPPER, id)
+        return jdbc.query("SELECT " + MEMBER_COLUMNS + " FROM users WHERE id = ? FOR NO KEY UPDATE", MAPPER, id)
                 .stream().findFirst();
     }
 
@@ -43,8 +62,8 @@ public class MemberRepository {
             String globalRole, Instant now) {
         return jdbc.query("""
                 INSERT INTO users (login_id, password_hash, display_name, global_role, status, created_at)
-                VALUES (?, ?, ?, ?, 'ACTIVE', ?) ON CONFLICT (login_id) DO NOTHING RETURNING *
-                """, MAPPER, loginId, passwordHash, displayName, globalRole,
+                VALUES (?, ?, ?, ?, 'ACTIVE', ?) ON CONFLICT (login_id) DO NOTHING RETURNING
+                """ + MEMBER_COLUMNS, MAPPER, loginId, passwordHash, displayName, globalRole,
                 java.sql.Timestamp.from(now)).stream().findFirst();
     }
 

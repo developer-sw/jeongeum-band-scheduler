@@ -26,8 +26,12 @@ public class PushSubscriptionRepository {
         jdbc.update("DELETE FROM spring_session WHERE session_id=? AND principal_name=?",sessionId,new MemberPrincipal(owner).toString());
     }
     public List<PushSubscriptionResponse> list(long owner,String sessionDigest) {
-        return jdbc.query("SELECT * FROM push_subscriptions WHERE user_id=? ORDER BY active DESC,updated_at DESC,id DESC LIMIT 50",ITEM,owner)
-                .stream().map(row -> row.view(sessionDigest)).toList();
+        return jdbc.query("""
+                SELECT id, device_name, active, session_digest = ? AS current_device, binding_version, created_at, updated_at
+                FROM push_subscriptions WHERE user_id = ? ORDER BY active DESC, updated_at DESC, id DESC LIMIT 50
+                """, (row, index) -> new PushSubscriptionResponse(row.getString("id"), row.getString("device_name"),
+                row.getBoolean("active"), row.getBoolean("current_device"), row.getString("binding_version"),
+                row.getTimestamp("created_at").toInstant(), row.getTimestamp("updated_at").toInstant()), sessionDigest, owner);
     }
     public Optional<Subscription> lockEndpoint(String endpoint) {
         return jdbc.query("SELECT * FROM push_subscriptions WHERE endpoint=? FOR UPDATE",ITEM,endpoint).stream().findFirst();
@@ -42,8 +46,8 @@ public class PushSubscriptionRepository {
                 ITEM,owner,input.p256dh(),input.auth(),input.deviceName(),sessionDigest,rebind?1:0,Timestamp.from(now),old.id()).getFirst();
     }
     public boolean deactivateOwn(long owner,long id,Instant now) {
-        Optional<Subscription> own=jdbc.query("SELECT * FROM push_subscriptions WHERE id=? AND user_id=? FOR UPDATE",ITEM,id,owner).stream().findFirst();
-        if (own.isEmpty()) { return false; }
+        if (jdbc.queryForList("SELECT id FROM push_subscriptions WHERE id=? AND user_id=? FOR UPDATE",
+                Long.class, id, owner).isEmpty()) { return false; }
         deactivate(id,now); cancelJobs(id,now); return true;
     }
     public void deactivateSession(long owner,String digest,Instant now) {
