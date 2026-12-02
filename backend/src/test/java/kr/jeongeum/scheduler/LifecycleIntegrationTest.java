@@ -409,6 +409,25 @@ class LifecycleIntegrationTest {
     }
 
     @Test
+    void aScheduleReadRacingTeamDisbandSeesACompleteMembershipAndFixedReservationView() throws Exception {
+        Person leader = person("MEMBER");
+        long group = team("REGULAR");
+        join(group, leader, true);
+        assignment(group, "B07");
+        String range = "/api/v1/schedule?from=" + TODAY + "&to=" + TODAY.plusDays(7);
+        JsonNode before = success(leader.client().get(range), 200);
+        var responses = race(() -> leader.client().get(range), () -> disband(administrator.client(), group, body(0), key()));
+        JsonNode observed = success(responses.get(0), 200);
+        success(responses.get(1), 200);
+        JsonNode after = success(leader.client().get(range), 200);
+        assertFalse(before.equals(after));
+        assertTrue(observed.equals(before) || observed.equals(after));
+        assertTrue(after.at("/days/0/teamQuotas").isEmpty());
+        assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM reservations WHERE team_id=? AND status='CONFIRMED'",
+                Integer.class, group));
+    }
+
+    @Test
     void disbandEndsAllRecurringAssignmentsIncludingMovedOccurrencesAndOpeningCannotResurrectThem() throws Exception {
         Person creator = person("MEMBER"); long group = team("REGULAR"); join(group, creator, true);
         JsonNode series = assignment(group, "B07"), another = assignment(group, "B08");

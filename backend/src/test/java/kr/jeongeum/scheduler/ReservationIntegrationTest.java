@@ -111,6 +111,63 @@ class ReservationIntegrationTest {
     }
 
     @Test
+    void aRangePrecheckCannotOverrideTheLockedDayOrCurrentMembership() throws Exception {
+        Person member = person("MEMBER");
+        long group = team("REGULAR");
+        join(group, member, false);
+        String path = "/api/v1/schedule?from=" + TODAY + "&to=" + TODAY;
+        JsonNode before = success(member.client().get(path), 200).at("/days/0");
+        assertEquals("OPEN", before.get("openingStatus").asString());
+        assertEquals(1, before.get("teamQuotas").size());
+        try (Connection guard = lock("SELECT id FROM directory_mutation_guard WHERE id=1 FOR UPDATE");
+                var executor = Executors.newSingleThreadExecutor()) {
+            var waiting = executor.submit(() -> member.client().get(path));
+            awaitWaiter("directory_mutation_guard");
+            try (var day = guard.prepareStatement("UPDATE booking_days SET recurring_prepared=false WHERE reservation_date=?");
+                    var membership = guard.prepareStatement("UPDATE team_memberships SET status='REMOVED' WHERE team_id=? AND roster_entry_id=?")) {
+                day.setObject(1, TODAY);
+                assertEquals(1, day.executeUpdate());
+                membership.setLong(1, group);
+                membership.setLong(2, member.rosterId());
+                assertEquals(1, membership.executeUpdate());
+            }
+            guard.commit();
+            JsonNode observed = success(waiting.get(20, TimeUnit.SECONDS), 200).at("/days/0");
+            assertEquals("PREPARING", observed.get("openingStatus").asString());
+            assertTrue(observed.get("teamQuotas").isEmpty());
+            assertFalse(block(observed, "B07").get("canReservePersonal").asBoolean());
+        }
+        assertEquals("OPEN", success(member.client().get(path), 200).at("/days/0/openingStatus").asString());
+    }
+
+    @Test
+    void concurrentScheduleAndBookingMutationsReturnOnlyWholeCommittedViews() throws Exception {
+        Person owner = person("MEMBER");
+        LocalDate day = TODAY.plusDays(1);
+        String path = "/api/v1/schedule?from=" + TODAY + "&to=" + day;
+        Request read = () -> administrator.client().get(path);
+        JsonNode created = raceWithSchedule(read, () -> create(owner.client(), personal(day, "B01", "DRUMS")), 201);
+        var target = Map.of("expectedVersion", created.get("version").asLong(), "date", TODAY.toString(),
+                "blockCode", "B02", "instrumentCodes", List.of("VOCAL"));
+        JsonNode moved = raceWithSchedule(read,
+                () -> owner.client().reservation("PATCH", reservationPath(created), target, key()), 200).at("/reservations/0");
+        raceWithSchedule(read, () -> cancel(owner.client(), moved), 200);
+        assertEquals(0, activeClaims());
+        assertEquals(0, quota(owner, null));
+    }
+
+    private JsonNode raceWithSchedule(Request read, Request mutation, int expectedStatus) throws Exception {
+        JsonNode before = success(read.run(), 200);
+        var responses = race(read, mutation);
+        JsonNode observed = success(responses.get(0), 200);
+        JsonNode result = success(responses.get(1), expectedStatus);
+        JsonNode after = success(read.run(), 200);
+        assertNotEquals(before, after);
+        assertTrue(observed.equals(before) || observed.equals(after));
+        return result;
+    }
+
+    @Test
     void scheduleUsesCanonicalBlocksOnWeekdaysAndWeekendsAndHidesOtherPersonalIdentity() throws Exception {
         clock.set(TODAY + "T00:00:00+09:00");
         Person owner = person("MEMBER");

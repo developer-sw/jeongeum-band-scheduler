@@ -13,6 +13,7 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.Timestamp;
@@ -22,6 +23,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.HashMap;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -1016,6 +1018,31 @@ class RecurringAssignmentIntegrationTest {
         assertEquals(1, count("recurring_assignment_revisions"));
         assertEquals(5, fixedCount(group));
         assertEquals(1, activeAt(group, TODAY, "B01"));
+    }
+
+    @Test
+    void mixedReadinessAndFullyOpenRangeReturnTheSameScheduleAtTheSameInstant() throws Exception {
+        Person member = person("MEMBER");
+        success(createReservation(member.client(), personal(TODAY, "B01", "DRUMS")), 201);
+        LocalDate end = TODAY.plusDays(3);
+        String path = "/api/v1/schedule?from=" + TODAY + "&to=" + end;
+        // Establish the reference using the former per-date opening path.
+        for (LocalDate date = TODAY; !date.isAfter(end); date = date.plusDays(1)) {
+            assertTrue(opening.prepareDate(date));
+        }
+        JsonNode reference = success(member.client().get(path), 200);
+        Map<String, String> ledger = snapshots("reservations", "reservation_assets", "quota_entries", "reservation_operations");
+        assertEquals(1, jdbc.update("UPDATE booking_days SET recurring_prepared=false WHERE reservation_date=?", TODAY));
+        assertEquals(1, jdbc.update("UPDATE booking_days SET status='PREPARING',opened_at=NULL WHERE reservation_date=?", TODAY.plusDays(1)));
+        assertEquals(1, jdbc.update("DELETE FROM booking_days WHERE reservation_date=?", end));
+
+        assertEquals(reference, success(member.client().get(path), 200));
+        assertEquals(4, jdbc.queryForObject("SELECT count(*) FROM booking_days WHERE reservation_date BETWEEN ? AND ? AND status='OPEN' AND recurring_prepared",
+                Integer.class, TODAY, end));
+        assertEquals(reference, success(member.client().get(path), 200));
+        assertEquals(ledger, snapshots(ledger.keySet().toArray(String[]::new)));
+        System.out.println("SYNTHETIC_SCHEDULE_SHA256=" + HexFormat.of().formatHex(
+                MessageDigest.getInstance("SHA-256").digest(json.writeValueAsBytes(reference))));
     }
 
     @Test

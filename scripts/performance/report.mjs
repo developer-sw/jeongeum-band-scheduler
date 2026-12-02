@@ -53,6 +53,7 @@ const classifySql = (query) => {
   if (/INSERT INTO booking_days/i.test(query)) return "booking_day_insert_attempt";
   if (/FROM booking_days.*FOR UPDATE/is.test(query)) return "booking_day_row_lock";
   if (/EXISTS.*FROM booking_days/is.test(query)) return "booking_day_prepared";
+  if (/FROM booking_days WHERE reservation_date BETWEEN/i.test(query)) return "booking_day_status_range";
   if (/FROM reservations WHERE reservation_date BETWEEN/i.test(query)) return "reservation_range";
   if (/FROM teams WHERE id = \$/i.test(query)) return "team_by_id";
   if (/^BEGIN$/i.test(query)) return "transaction_begin";
