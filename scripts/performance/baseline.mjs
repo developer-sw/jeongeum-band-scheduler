@@ -120,6 +120,9 @@ async function seedBookings(clients, admin, teams, dates, blocks) {
 }
 
 function trialPlan(name, users, dates, blocks, teams, quick) {
+  if (name === "opening") {
+    return Array.from({ length: users }, () => [{ read: true, date: dates[30], days: 1, requireOpen: true }]);
+  }
   const day = dates[15];
   const writeSlots = blocks.slice(4, -1);
   const reads = Number(name.slice(4));
@@ -174,6 +177,8 @@ function summarize(samples) {
 }
 
 const categorize = (record, op) => {
+  if (op.requireOpen && (record.data?.days?.length !== 1 || record.data.days[0].date !== op.date
+    || record.data.days[0].openingStatus !== "OPEN")) return "unexpected";
   if (record.status === (op.read ? 200 : 201) && record.data) {
     return op.read ? "read" : op.replay ? "replay" : op.body.teamId ? "team" : "personal";
   }
@@ -265,12 +270,13 @@ function makeAgent(out) {
 }
 
 async function runMain(args) {
-  if (args.length > 1 || (args.length === 1 && !["--quick", "--pilot", "--build", "--controls"].includes(args[0]))) {
-    throw new Error("Usage: node scripts/performance/baseline.mjs [--quick|--pilot|--build|--controls]");
+  if (args.length > 1 || (args.length === 1 && !["--quick", "--pilot", "--build", "--controls", "--opening"].includes(args[0]))) {
+    throw new Error("Usage: node scripts/performance/baseline.mjs [--quick|--pilot|--build|--controls|--opening]");
   }
   const quick = args[0] === "--quick";
   const pilot = args[0] === "--pilot";
   const controls = args[0] === "--controls";
+  const opening = args[0] === "--opening";
   const localGit = (args) => run("git", args);
   const commit = localGit(["rev-parse", "HEAD"]);
   const appTree = localGit(["rev-parse", "HEAD:backend"]);
@@ -423,7 +429,7 @@ async function runMain(args) {
     write("plans.json", plans);
     const meta = {
       commit, appTree, baselineReference: base, seed, date: today,
-      mode: quick ? "quick" : pilot ? "pilot" : controls ? "controls" : "full",
+      mode: quick ? "quick" : pilot ? "pilot" : controls ? "controls" : opening ? "opening" : "full",
       host: { os: platform(), release: release(), cpu: cpus()[0].model, logicalCPUs: cpus().length, memoryBytes: totalmem(),
         node: process.version, generator: "Windows/Docker host, IPv4 loopback, direct HTTP to Backend" },
       engine: JSON.parse(docker(["version", "--format", "{{json .Server}}"])),
@@ -442,7 +448,7 @@ async function runMain(args) {
     const repeats = quick || pilot ? 1 : 3;
     const results = [];
     const scenarios = quick ? ["read1", "personal", "team", "same-asset", "mixed-conflict", "mixed"]
-      : controls ? ["mixed-read-control", "mixed-write-control", "mixed"] : scenarioNames;
+      : controls ? ["mixed-read-control", "mixed-write-control", "mixed"] : opening ? ["opening"] : scenarioNames;
     for (const name of scenarios) {
       const levels = quick ? [5] : pilot ? [10] : ["same-asset", "mixed-conflict", "distinct"].includes(name) ? [5, 10] : [1, 5, 10, 30];
       for (const count of levels) {
@@ -455,6 +461,11 @@ async function runMain(args) {
         sql(resetSql(boundary));
         for (let repeat = 1; repeat <= repeats; repeat++) {
           if (JSON.stringify(JSON.parse(sql(verifySql))) !== JSON.stringify(baseline)) throw new Error("Fixture not restored");
+          if (opening) {
+            // One cold date per burst, reset outside the measured interval in the disposable fixture.
+            sql(`UPDATE booking_days SET recurring_prepared=false, status='PREPARING', opened_at=NULL
+                 WHERE reservation_date=DATE '${dates[30]}';`);
+          }
           sql("SELECT pg_stat_statements_reset();");
           const previous = counters(docker, [app, db]);
           const lag = monitorEventLoopDelay({ resolution: 10 });

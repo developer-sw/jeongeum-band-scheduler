@@ -1095,8 +1095,10 @@ class RecurringAssignmentIntegrationTest {
                 Integer.class, TODAY, end));
         assertEquals(reference, success(member.client().get(path), 200));
         assertEquals(ledger, snapshots(ledger.keySet().toArray(String[]::new)));
-        System.out.println("SYNTHETIC_SCHEDULE_SHA256=" + HexFormat.of().formatHex(
-                MessageDigest.getInstance("SHA-256").digest(json.writeValueAsBytes(reference))));
+        String digest = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(json.writeValueAsBytes(reference)));
+        // Same clock, fixture, mapper and response recorded before the shared-read change.
+        assertEquals("d9895222de1e1e17ea3f4744587c8719bedac4acf5067e3fa5af76f0827c6300", digest);
+        System.out.println("SYNTHETIC_SCHEDULE_SHA256=" + digest);
     }
 
     @Test

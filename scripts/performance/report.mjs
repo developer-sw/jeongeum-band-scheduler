@@ -2,21 +2,31 @@ import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-const [input, destination] = process.argv.slice(2);
-if (!input || !destination || process.argv.length !== 4) {
-  throw new Error("Usage: node scripts/performance/report.mjs <completed run directory> <output directory>");
+const [input, destination, ...additionalRuns] = process.argv.slice(2);
+if (!input || !destination) {
+  throw new Error("Usage: node scripts/performance/report.mjs <completed run> <output directory> [additional runs of the same arm...]");
 }
-const read = (file) => readFileSync(join(input, file));
-const completion = JSON.parse(read("completion.json"));
-for (const [file, digest] of Object.entries(completion.checksums)) {
-  if (createHash("sha256").update(read(file)).digest("hex") !== digest) throw new Error("Checksum mismatch: " + file);
+function loadRun(directory) {
+  const read = (file) => readFileSync(join(directory, file));
+  const completion = JSON.parse(read("completion.json"));
+  for (const file of ["environment.json", "results.json", "requests.jsonl", "plans.json"]) {
+    if (createHash("sha256").update(read(file)).digest("hex") !== completion.checksums[file]) throw new Error("Checksum mismatch: " + file);
+  }
+  const results = JSON.parse(read("results.json"));
+  if (!completion.completed || completion.trials !== results.length) throw new Error("Incomplete results");
+  if (JSON.parse(read("cleanup.json")).cleanup.length) throw new Error("Isolation cleanup must succeed first");
+  return { completion, results, environment: JSON.parse(read("environment.json")), plans: JSON.parse(read("plans.json")) };
 }
-const results = JSON.parse(read("results.json"));
-if (!completion.completed || completion.trials !== results.length) throw new Error("Incomplete results");
-const environment = JSON.parse(read("environment.json"));
-const plans = JSON.parse(read("plans.json"));
-const cleanup = JSON.parse(read("cleanup.json"));
-if (cleanup.cleanup.length) throw new Error("Isolation cleanup must succeed first");
+const runs = [input, ...additionalRuns].map(loadRun);
+const { environment, plans } = runs[0];
+function experiment(run) {
+  const e = run.environment;
+  return JSON.stringify([e.commit, e.appTree, e.seed, e.mode, e.date, e.backend, e.postgres, e.host, e.engine.Version,
+    run.results.map(r => [r.name, r.users, r.repeat, r.requests])]);
+}
+if (new Set(runs.map(run => run.completion.checksums["requests.jsonl"])).size !== runs.length
+  || runs.some(run => experiment(run) !== experiment(runs[0]))) throw new Error("Duplicate or incompatible runs");
+const results = runs.flatMap(run => run.results);
 for (const run of results) {
   const conflictWinners = environment.mode === "quick" ? 2 : 7;
   const expectedLogical = {
@@ -57,13 +67,17 @@ const classifySql = (query) => {
   if (/FROM reservations WHERE reservation_date BETWEEN/i.test(query)) return "reservation_range";
   if (/FROM teams WHERE id = \$/i.test(query)) return "team_by_id";
   if (/^BEGIN$/i.test(query)) return "transaction_begin";
+  if (/FROM assets ORDER BY id FOR SHARE/i.test(query)) return "instrument_share";
   if (/FROM assets.*FOR (?:NO KEY )?UPDATE/is.test(query)) return "instrument_row_lock";
   return null;
 };
 const selectedSql = (runs) => {
-  const labels = new Set(runs.flatMap((r) => r.statements.map((s) => classifySql(s.query))).filter(Boolean));
+  const labels = new Set(runs.flatMap(r => r.statements.map(s => classifySql(s.query))).filter(Boolean));
+  const guardModes = { directory_share: /FROM directory_mutation_guard.*FOR SHARE/is,
+    directory_exclusive: /FROM directory_mutation_guard.*FOR UPDATE/is };
+  for (const mode of Object.keys(guardModes)) labels.add(mode);
   return Object.fromEntries([...labels].sort().map((label) => {
-    const matching = (run) => run.statements.filter((s) => classifySql(s.query) === label);
+    const matching = run => run.statements.filter(s => guardModes[label]?.test(s.query) || classifySql(s.query) === label);
     return [label, {
       callsPerRequest: stats(runs.map((r) => matching(r).reduce((sum, s) => sum + s.calls, 0) / r.requests)),
       msPerRequest: stats(runs.map((r) => matching(r).reduce((sum, s) => sum + s.exec_ms, 0) / r.requests)),
@@ -77,6 +91,7 @@ const summary = [...groups.values()].map((runs) => ({
   httpSuccess: runs.reduce((sum, r) => sum + r.httpSuccess, 0),
   validRuns: runs.filter((r) => r.valid).length,
   totalRps: stats(runs.map((r) => r.rps)),
+  logicalReservationsPerSecond: stats(runs.map(r => r.logical * 1000 / r.elapsedMs)),
   sqlPerRequest: stats(runs.map((r) => r.sqlCalls / r.requests)),
   backendCpuCores: stats(runs.map((r) => (r.resources.current[0].cpuMicroseconds - r.resources.previous[0].cpuMicroseconds) / (r.elapsedMs * 1000))),
   postgresCpuCores: stats(runs.map((r) => (r.resources.current[1].cpuMicroseconds - r.resources.previous[1].cpuMicroseconds) / (r.elapsedMs * 1000))),
@@ -91,7 +106,7 @@ const summary = [...groups.values()].map((runs) => ({
   maxPostgresActive: stats(runs.map((r) => Math.max(-1, ...r.resources.activity.map((s) => s[1]))).filter((n) => n >= 0)),
   maxLockWaiters: stats(runs.map((r) => Math.max(-1, ...r.resources.activity.map((s) => s[2]))).filter((n) => n >= 0)),
   waitEvents: [...new Set(runs.flatMap((r) => r.resources.activity.flatMap((s) => Object.keys(s[3]))))].sort(),
-  observerErrors: runs.at(-1).resources.activityErrors.length,
+  observerErrors: Math.max(...runs.map(r => r.resources.activityErrors.length)),
   selectedSql: selectedSql(runs),
   gcCountObserved: stats(runs.filter((r) => r.resources.pool.length >= 2)
     .map((r) => r.resources.pool.at(-1)[4] - r.resources.pool[0][4])),
@@ -103,10 +118,13 @@ const summary = [...groups.values()].map((runs) => ({
 }));
 const engine = { Version: environment.engine.Version, Os: environment.engine.Os, Arch: environment.engine.Arch,
   KernelVersion: environment.engine.KernelVersion };
+const completion = runs.length === 1 ? runs[0].completion : {
+  completed: true, trials: results.length, runs: runs.map(run => run.completion),
+};
 mkdirSync(destination, { recursive: true });
 writeFileSync(join(destination, "performance-results.json"), JSON.stringify(
   { environment: { ...environment, engine }, completion, plans, summary }, null, 2) + "\n");
-if (environment.mode === "controls") process.exit(0);
+if (["controls", "opening"].includes(environment.mode)) process.exit(0);
 
 const palette = { read1: ["#166534", "1 day"], read7: ["#1d4ed8", "7 days"], read31: ["#a12b4b", "31 days"] };
 function graph(index, name, yName, value) {
