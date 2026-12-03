@@ -112,6 +112,7 @@ class RecurringAssignmentIntegrationTest {
 
     @Test
     void scheduleDuringSeriesCreateReviseAndEndSeesOnlyWholeMaterializations() throws Exception {
+        opening.openBookableWindow();
         Person reader = person("MEMBER");
         long group = team("REGULAR");
         LocalDate start = TODAY.plusDays(1);
@@ -135,6 +136,32 @@ class RecurringAssignmentIntegrationTest {
         assertFalse(before.equals(after));
         assertTrue(observed.equals(before) || observed.equals(after));
         return series;
+    }
+
+    @Test
+    void workerAndScheduleOpeningTheSameNewDateExposeOneCompleteFixedReservation() throws Exception {
+        Person reader = person("MEMBER");
+        long group = team("ADDITIONAL");
+        LocalDate date = TODAY.plusDays(31);
+        success(createAssignment(assignment(group, date.getDayOfWeek().getValue(), "B07", date)), 201);
+        clock.set(TODAY.plusDays(1) + "T00:00:00+09:00");
+        String path = "/api/v1/schedule?from=" + date + "&to=" + date;
+        try (var executor = Executors.newFixedThreadPool(2);
+                Connection barrier = lock("SELECT id FROM directory_mutation_guard WHERE id=1 FOR UPDATE")) {
+            var worker = executor.submit(() -> opening.prepareDate(date));
+            var read = executor.submit(() -> reader.client().get(path));
+            org.awaitility.Awaitility.await().atMost(Duration.ofSeconds(7)).until(() ->
+                    jdbc.queryForObject("SELECT count(*) FROM pg_stat_activity WHERE datname=current_database() "
+                            + "AND wait_event_type='Lock' AND query ILIKE '%directory_mutation_guard%'", Integer.class) == 2);
+            barrier.commit();
+            assertTrue(worker.get(15, TimeUnit.SECONDS));
+            JsonNode observed = success(read.get(15, TimeUnit.SECONDS), 200);
+            assertEquals("OPEN", observed.at("/days/0/openingStatus").asString());
+            assertEquals(observed, success(reader.client().get(path), 200));
+        }
+        assertEquals(1, activeAt(group, date, "B07"));
+        assertEquals(6, claims(id(fixed(group, date, "B07"))));
+        assertEquals(0, quota(group, date));
     }
 
     @Test

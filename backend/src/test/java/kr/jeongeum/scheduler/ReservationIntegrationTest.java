@@ -209,6 +209,28 @@ class ReservationIntegrationTest {
     }
 
     @Test
+    void aLockFreeRepeatableReadSnapshotRetainsMembershipAfterAnEarlierWriterCommits() throws Exception {
+        Person member = person("MEMBER");
+        long group = team("REGULAR");
+        join(group, member, false);
+        try (Connection writer = lock("SELECT id FROM directory_mutation_guard WHERE id=1 FOR UPDATE");
+                Connection snapshot = fixtureConnection(null);
+                var change = writer.prepareStatement("UPDATE team_memberships SET status='REMOVED' WHERE team_id=?")) {
+            change.setLong(1, group);
+            assertEquals(1, change.executeUpdate());
+            snapshot.setTransactionIsolation(Connection.TRANSACTION_REPEATABLE_READ);
+            snapshot.setReadOnly(true);
+            snapshot.setAutoCommit(false);
+            String membershipCount = "SELECT count(*) FROM team_memberships WHERE status='ACTIVE'";
+            assertEquals(1, scalar(snapshot, membershipCount));
+            writer.commit();
+            assertEquals(1, scalar(snapshot, membershipCount));
+            snapshot.commit();
+            assertEquals(0, scalar(snapshot, membershipCount));
+        }
+    }
+
+    @Test
     void sharedGuardAndFinalReadsUseOnePhysicalReadCommittedTransaction() {
         opening.openDate(TODAY);
         var observations = new ArrayList<Map<String,Object>>();
@@ -242,6 +264,30 @@ class ReservationIntegrationTest {
             assertEquals("off", actual.get("read_only"));
             assertEquals(outerPid, jdbc.queryForObject("SELECT pg_backend_pid()", Integer.class));
         });
+    }
+
+    @Test
+    void explicitAndDefaultWindowsAreRecheckedWhenMidnightPassesAtTheGuard() throws Exception {
+        Person reader = person("MEMBER");
+        String path = "/api/v1/schedule";
+        success(reader.client().get(path), 200);
+        clock.set(TODAY + "T23:59:59+09:00");
+        try (var executor = Executors.newFixedThreadPool(2);
+                Connection writer = lock("SELECT id FROM directory_mutation_guard WHERE id=1 FOR UPDATE")) {
+            var explicit = executor.submit(() -> reader.client().get(path + "?from=" + TODAY + "&to=" + TODAY));
+            var defaults = executor.submit(() -> administrator.client().get(path));
+            org.awaitility.Awaitility.await().atMost(Duration.ofSeconds(7)).until(() ->
+                    jdbc.queryForObject("SELECT count(*) FROM pg_stat_activity WHERE datname=current_database() "
+                            + "AND wait_event_type='Lock' AND query ILIKE '%directory_mutation_guard%'", Integer.class) == 2);
+            clock.set(TODAY.plusDays(1) + "T00:00:00+09:00");
+            writer.commit();
+            assertError(explicit.get(15, TimeUnit.SECONDS), 400, "INVALID_INPUT");
+            JsonNode data = success(defaults.get(15, TimeUnit.SECONDS), 200);
+            assertEquals(TODAY.plusDays(1).toString(), data.at("/days/0/date").asString());
+            assertEquals(TODAY.plusDays(31).toString(), data.at("/days/30/date").asString());
+            assertEquals("PREPARING", data.at("/days/30/openingStatus").asString());
+        }
+        assertEquals("OPEN", success(reader.client().get(path), 200).at("/days/30/openingStatus").asString());
     }
 
     @Test
