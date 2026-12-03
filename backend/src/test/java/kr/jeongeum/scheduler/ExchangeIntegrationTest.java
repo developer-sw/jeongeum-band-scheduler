@@ -577,6 +577,24 @@ class ExchangeIntegrationTest {
     }
 
     @Test
+    void scheduleDuringExchangeApprovalSeesBothOriginalsOrBothSuccessors() throws Exception {
+        Person a = person("MEMBER");
+        Person b = person("MEMBER");
+        JsonNode left = personal(a, TODAY, "B01", "DRUMS");
+        JsonNode right = personal(b, TODAY, "B07", "VOCAL");
+        JsonNode exchange = request(a.client(), List.of(left), List.of(right));
+        String path = "/api/v1/schedule?from=" + TODAY + "&to=" + TODAY;
+        JsonNode before = success(a.client().get(path), 200);
+        var results = race(() -> a.client().get(path), () -> action(b.client(), exchange, "approve", key()));
+        JsonNode observed = success(results.get(0), 200);
+        success(results.get(1), 200);
+        JsonNode after = success(a.client().get(path), 200);
+        assertFalse(before.equals(after));
+        assertTrue(observed.equals(before) || observed.equals(after));
+        assertEquals(2, count("reservation_lineage"));
+    }
+
+    @Test
     void approvalRacingSourceCancellationHasOneWholeOutcomeAndNoExtraQuotaRelease() throws Exception {
         Person a = person("MEMBER"), b = person("MEMBER"); JsonNode left = personal(a, TODAY, "B01", "DRUMS"), right = personal(b, TODAY, "B07", "VOCAL");
         JsonNode request = request(a.client(), List.of(left), List.of(right));

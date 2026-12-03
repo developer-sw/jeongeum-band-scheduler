@@ -111,6 +111,33 @@ class RecurringAssignmentIntegrationTest {
     }
 
     @Test
+    void scheduleDuringSeriesCreateReviseAndEndSeesOnlyWholeMaterializations() throws Exception {
+        Person reader = person("MEMBER");
+        long group = team("REGULAR");
+        LocalDate start = TODAY.plusDays(1);
+        int weekday = start.getDayOfWeek().getValue();
+        String path = "/api/v1/schedule?from=" + start + "&to=" + start.plusDays(7);
+        Request read = () -> reader.client().get(path);
+        JsonNode series = raceScheduleWithSeries(read,
+                () -> createAssignment(assignment(group, weekday, "B01", start)), 201);
+        JsonNode changed = raceScheduleWithSeries(read, () -> administrator.client().write("PATCH", assignmentPath(series),
+                revision(series, weekday, "B02", start), key()), 200);
+        raceScheduleWithSeries(read, () -> administrator.client().write("POST", assignmentPath(changed) + "/end",
+                Map.of("expectedVersion", changed.get("version").asLong(), "endDate", start.toString()), key()), 200);
+    }
+
+    private JsonNode raceScheduleWithSeries(Request read, Request write, int expected) throws Exception {
+        JsonNode before = success(read.run(), 200);
+        var results = race(read, write);
+        JsonNode observed = success(results.get(0), 200);
+        JsonNode series = success(results.get(1), expected);
+        JsonNode after = success(read.run(), 200);
+        assertFalse(before.equals(after));
+        assertTrue(observed.equals(before) || observed.equals(after));
+        return series;
+    }
+
+    @Test
     void midnightFixedAssignmentUsesItsSeoulDateAndIsNotRecreatedOnRepeatedOpening() throws Exception {
         LocalDate date = TODAY.plusDays(1);
         clock.set(TODAY + "T23:30:00+09:00");

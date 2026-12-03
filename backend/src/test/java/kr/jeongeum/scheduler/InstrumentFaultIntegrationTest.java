@@ -105,6 +105,27 @@ class InstrumentFaultIntegrationTest {
     }
 
     @Test
+    void scheduleDuringFaultReportAndRepairHasConsistentAssetsWarningsAndAvailability() throws Exception {
+        Person reader = person("MEMBER");
+        String path = "/api/v1/schedule?from=" + TODAY + "&to=" + TODAY;
+        JsonNode normal = success(reader.client().get(path), 200);
+        var reported = race(() -> reader.client().get(path),
+                () -> report(administrator.client(), "DRUMS", 0, "synthetic", key()));
+        JsonNode incident = success(reported.get(1), 201);
+        JsonNode faulty = success(reader.client().get(path), 200);
+        assertFalse(normal.equals(faulty));
+        JsonNode observed = success(reported.get(0), 200);
+        assertTrue(observed.equals(normal) || observed.equals(faulty));
+        var repaired = race(() -> reader.client().get(path),
+                () -> resolve(administrator.client(), incident, null, key()));
+        success(repaired.get(1), 200);
+        JsonNode restored = success(reader.client().get(path), 200);
+        assertFalse(faulty.equals(restored));
+        observed = success(repaired.get(0), 200);
+        assertTrue(observed.equals(faulty) || observed.equals(restored));
+    }
+
+    @Test
     void administratorReportsAndResolvesWithActorTimesTrimmedTextAndIndependentAssetAndIncidentVersions() throws Exception {
         Person resolver = person("GLOBAL_ADMIN");
         Instant reportedAt = clock.instant();
