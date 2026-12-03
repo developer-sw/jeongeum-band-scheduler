@@ -6,10 +6,12 @@ They do not validate a real Docker daemon or S3; native PG QA covers that source
 binding separately. No host clock, host cgroup or production state is changed.
 """
 import base64
+import binascii
 import datetime as dt
 import hashlib
 import importlib.util
 import json
+import math
 import os
 from pathlib import Path
 import re
@@ -30,9 +32,23 @@ PG = '/usr/lib/postgresql/17/bin/'
 DATA = '/var/lib/postgresql/catchup-data'
 
 
+class QualificationFailure(RuntimeError):
+    """Only internal, fixed check identifiers may cross the public CI boundary."""
+
+
+def public_failure_code(error):
+    if isinstance(error, QualificationFailure):
+        return str(error)
+    if isinstance(error, subprocess.TimeoutExpired):
+        return 'QUALIFICATION_COMMAND_TIMED_OUT'
+    if isinstance(error, OSError):
+        return 'QUALIFICATION_OS_ERROR'
+    return 'QUALIFICATION_UNEXPECTED_FAILURE'
+
+
 def need(condition, code):
     if not condition:
-        raise RuntimeError(code)
+        raise QualificationFailure(code)
 
 
 def check(code, condition=True):
@@ -47,7 +63,7 @@ def run(command, data=None, timeout=60, allow_failure=False):
         diagnostic_root = ROOT if ROOT.exists() else Path('/vmwork')
         if diagnostic_root.exists():
             (diagnostic_root / 'last-command.private.log').write_bytes(result.stderr)
-        raise RuntimeError('GUEST_COMMAND_FAILED_' + Path(command[0]).name.replace('-', '_'))
+        raise QualificationFailure('GUEST_COMMAND_FAILED_' + Path(command[0]).name.replace('-', '_'))
     return result
 
 
@@ -126,7 +142,7 @@ def poll(predicate, seconds, code):
         if result:
             return result
         time.sleep(0.2)
-    raise RuntimeError(code)
+    raise QualificationFailure(code)
 
 
 def install_units():
@@ -194,6 +210,7 @@ def wait_calendar_window(*, clock=time.time, monotonic=time.monotonic, sleep=tim
 def guest_main():
     global STAGE
     os.umask(0o077)
+    print('JEONGEUM_PROBE_STARTED', flush=True)
     check('real_systemd_pid_1', Path('/proc/1/comm').read_text().strip() == 'systemd')
     check('guest_has_no_network_interface', set(p.name for p in Path('/sys/class/net').iterdir()) <= {'lo'})
     STAGE = 'prepare-real-postgresql-and-qualification-config'
@@ -205,6 +222,7 @@ def guest_main():
     with Path(DATA + '/postgresql.conf').open('a') as f:
         f.write("\nlisten_addresses=''\nunix_socket_directories='/run/postgresql'\n")
     start_pg()
+    print('JEONGEUM_POSTGRES_READY', flush=True)
     binding = json.loads((ROOT / 'binding.json').read_text())
     seed(binding['database'])
     fixture = load_fixture()
@@ -224,6 +242,7 @@ def guest_main():
     stamp(TIMER)
     activated = time.monotonic()
     systemctl('start', TIMER)
+    print('JEONGEUM_TIMER_STARTED', flush=True)
     active = poll(lambda: (p if (p := properties(SERVICE)).get('ActiveState') == 'activating' else None),
                   65, 'MISSED_HOUR_DID_NOT_START_SERVICE')
     first_id = active['InvocationID']
@@ -288,14 +307,7 @@ def guest_main():
             'calendarWaitSeconds': calendar_wait,
             'catchupElapsedSeconds': round(catchup_elapsed, 3),
             'timeoutObservedSeconds': round(timeout_observed, 3),
-            'kernelVersion': os.uname().release, 'firstInvocationIdObserved': bool(first_id),
-            'timerSchedule': 'hourly/Persistent=true; first timer keeps production AccuracySec=30s/RandomizedDelaySec=20s',
-            'timeoutTimerSubstitution': 'Dedicated second timer uses AccuracySec=1us/RandomizedDelaySec=0; same service/default 120s readiness',
-            'serviceSubstitutions': ['qualification config/script/state/write paths', 'official digest-pinned Python3.13 binary path (production requires >=3.12)', 'docker.service transport sentinel, not a Docker daemon'],
-            'transportScope': 'strict self-target Docker shim and local versioned object store; actual PG17 snapshot/dump and age',
-            'fixtureSchema': '39 tables/29 sequences/manual successful V1-V12 history; not application migration execution',
-            'actualAwsAccessed': False, 'developmentDatabaseAccessed': False,
-            'actualRecoveryIdentityUsed': False, 'hostClockChanged': False}
+            'kernelVersion': os.uname().release, 'firstInvocationIdObserved': bool(first_id)}
 
 
 def prepare_guest():
@@ -341,46 +353,167 @@ def prepare_guest():
     return disk
 
 
-def host_main():
-    os.umask(0o077)
-    disk = prepare_guest()
-    kernel = sorted(Path('/boot').glob('vmlinuz-*'))[-1]
-    initrd = Path('/boot') / kernel.name.replace('vmlinuz-', 'initrd.img-')
-    need(initrd.is_file(), 'OFFICIAL_KERNEL_INITRD_MISSING')
-    command = ['/usr/bin/qemu-system-x86_64', '-accel', 'tcg,thread=single', '-smp', '1', '-m', '512',
-               '-kernel', str(kernel), '-initrd', str(initrd), '-append',
-               'root=/dev/vda rw console=ttyS0 systemd.unit=jeongeum-catchup-probe.target panic=-1',
-               '-drive', 'file=' + str(disk) + ',format=raw,if=virtio', '-nic', 'none',
-               '-nographic', '-monitor', 'none', '-no-reboot']
-    serial_path = Path('/vmwork/serial.private.log')
-    with serial_path.open('wb') as serial:
-        process = subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=serial, stderr=subprocess.STDOUT)
+def boot_diagnostics(serial):
+    # Only positive observations are evidence. No matching private log line is exported.
+    return {
+        'firmwareObserved': b'SeaBIOS' in serial,
+        'kernelObserved': b'Linux version ' in serial,
+        'rootMounted': b'EXT4-fs (vda): mounted filesystem' in serial,
+        'systemdObserved': b'systemd[1]:' in serial,
+        'probeObserved': b'JEONGEUM_PROBE_STARTED' in serial,
+        'postgresObserved': b'JEONGEUM_POSTGRES_READY' in serial,
+        'timerObserved': b'JEONGEUM_TIMER_STARTED' in serial,
+        'kernelPanic': b'Kernel panic - not syncing' in serial,
+        'initrdUnpackFailure': b'Initramfs unpacking failed' in serial,
+        'outOfMemoryObserved': b'Out of memory' in serial,
+        'rootMountFailure': b'Unable to mount root fs' in serial,
+        'powerDownObserved': b'Power down' in serial,
+        'markerCount': serial.count(RESULT_MARKER.encode()),
+    }
+
+
+def read_result(serial, marker_count):
+    need(marker_count != 0, 'GUEST_RESULT_MISSING')
+    need(marker_count == 1, 'GUEST_RESULT_DUPLICATE')
+    frame, newline, _ = serial.split(RESULT_MARKER.encode(), 1)[1].partition(b'\n')
+    encoded = frame.removesuffix(b'\r')
+    need(newline and 0 < len(encoded) <= 16384, 'GUEST_RESULT_MALFORMED')
+    try:
+        report = json.loads(base64.b64decode(encoded, validate=True))
+    except (ValueError, binascii.Error, RecursionError):
+        raise QualificationFailure('GUEST_RESULT_MALFORMED') from None
+    need(isinstance(report, dict) and type(report.get('passed')) is bool, 'GUEST_RESULT_MALFORMED')
+    if not report['passed']:
+        stage, code = report.get('failureStage'), report.get('failureCode')
+        completed = report.get('completedChecks')
+        need(isinstance(completed, list), 'GUEST_RESULT_MALFORMED')
+        return {'passed': False, 'failureStage': stage if stage in GUEST_STAGES else 'guest',
+                'failureCode': code if code in GUEST_FAILURES else 'QUALIFICATION_UNEXPECTED_FAILURE',
+                'completedChecks': [name for name in EXPECTED_CHECKS if name in completed]}
+    need(report.get('checkCount') == len(EXPECTED_CHECKS) and report.get('checks') == list(EXPECTED_CHECKS)
+         and report.get('firstInvocationIdObserved') is True, 'GUEST_CHECKS_INCOMPLETE')
+    public = {'passed': True, 'checkCount': len(EXPECTED_CHECKS), 'checks': list(EXPECTED_CHECKS),
+              'firstInvocationIdObserved': True}
+    for key in ('calendarWaitSeconds', 'catchupElapsedSeconds', 'timeoutObservedSeconds'):
+        value = report.get(key)
+        need(type(value) in (int, float) and 0 <= value <= 660 and math.isfinite(value), 'GUEST_RESULT_MALFORMED')
+        public[key] = value
+    for key, pattern in [('kernelVersion', r'[0-9][0-9a-z.+~-]{0,63}-amd64'), ('pythonVersion', r'\d+\.\d+\.\d+'),
+                         ('systemdVersion', r'systemd \d+ \([0-9][0-9a-z.+:~-]{0,50}\)')]:
+        value = report.get(key)
+        need(isinstance(value, str) and re.fullmatch(pattern, value), 'GUEST_RESULT_MALFORMED')
+        public[key] = value
+    return public
+
+
+EXPECTED_CHECKS = (
+    'real_systemd_pid_1', 'guest_has_no_network_interface', 'persistent_timer_automatically_invoked_service',
+    'actual_timer_last_trigger_recorded', 'waiting_before_postgresql_start', 'delayed_pg_catchup_backup_exit_zero',
+    'catchup_completed_within_bounded_window', 'snapshot_after_real_pg_delay', 'actual_snapshot_dump_age_and_exact_versions',
+    'source_rows_sequences_and_flyway_preserved', 'journal_binds_success_to_actual_timer_invocation',
+    'timer_restart_does_not_repeat_caught_up_invocation', 'overlap_backup_uses_existing_lock',
+    'actual_service_readiness_timeout_exit_one', 'timeout_reports_specific_readiness_error',
+    'timeout_keeps_previous_verified_success_and_objects', 'timeout_waits_real_120_second_budget',
+    'source_preserved_after_timeout_restart',
+)
+
+GUEST_STAGES = ('initial', 'prepare-real-postgresql-and-qualification-config',
+                'wait-for-natural-calendar-test-window', 'activate-production-calendar-with-missed-stamp',
+                'restart-timer-with-fresh-persistent-state', 'actual-service-readiness-timeout-and-overlap-lock')
+GUEST_FAILURES = (*EXPECTED_CHECKS, 'PRODUCTION_SERVICE_SHAPE_CHANGED', 'PRODUCTION_TIMER_SHAPE_CHANGED',
+                  'CALENDAR_CLOCK_REJECTED', 'CALENDAR_WINDOW_NOT_READY', 'MISSED_HOUR_DID_NOT_START_SERVICE',
+                  'READINESS_NOT_OBSERVED', 'DELAYED_BACKUP_DID_NOT_FINISH', 'TIMEOUT_TIMER_DID_NOT_START_SERVICE',
+                  'TIMEOUT_READINESS_NOT_OBSERVED', 'READINESS_TIMEOUT_NOT_BOUNDED', 'QUALIFICATION_OS_ERROR',
+                  'QUALIFICATION_COMMAND_TIMED_OUT', 'GUEST_COMMAND_FAILED_gosu', 'GUEST_COMMAND_FAILED_systemctl',
+                  'GUEST_COMMAND_FAILED_journalctl', 'GUEST_COMMAND_FAILED_python3.13')
+
+
+def execute_qemu(command, serial_path):
+    started = time.monotonic()
+    timed_out = False
+    with serial_path.open('wb') as output:
+        try:
+            process = subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=output, stderr=subprocess.STDOUT)
+        except OSError:
+            return {'passed': False, 'failureStage': 'qemu-start', 'failureCode': 'QEMU_START_FAILED'}
         try:
             process.wait(timeout=660)
         except subprocess.TimeoutExpired:
+            timed_out = True
             process.kill()
             process.wait(timeout=5)
-            raise RuntimeError('GUEST_EXCEEDED_660_SECOND_BOUND') from None
-    matches = re.findall(RESULT_MARKER + r'([A-Za-z0-9+/=]+)', serial_path.read_text(errors='replace'))
-    need(len(matches) == 1, 'GUEST_RESULT_NOT_OBSERVED')
-    report = json.loads(base64.b64decode(matches[0]))
+    serial = serial_path.read_bytes()
+    observations = boot_diagnostics(serial)
+    observations.update(elapsedSeconds=round(time.monotonic() - started, 3),
+                        exitCode=process.returncode if process.returncode >= 0 else None,
+                        exitSignal=-process.returncode if process.returncode < 0 else None)
+    try:
+        need(not timed_out, 'GUEST_EXCEEDED_660_SECOND_BOUND')
+        need(process.returncode >= 0, 'QEMU_TERMINATED_BY_SIGNAL')
+        need(process.returncode == 0, 'QEMU_EXIT_NONZERO')
+        need(not observations['kernelPanic'], 'GUEST_KERNEL_PANIC')
+        report = read_result(serial, observations['markerCount'])
+    except QualificationFailure as error:
+        report = {'passed': False, 'failureStage': 'qemu-execution', 'failureCode': str(error)}
+    report['bootDiagnostics'] = observations
+    return report
+
+
+def host_main():
+    import resource  # The outer qualification container is Linux.
+
+    os.umask(0o077)
+    disk = prepare_guest()
+    kernels = sorted(Path('/boot').glob('vmlinuz-*'))
+    need(kernels, 'OFFICIAL_KERNEL_MISSING')
+    kernel = kernels[-1]
+    initrd = Path('/boot') / kernel.name.replace('vmlinuz-', 'initrd.img-')
+    need(initrd.is_file(), 'OFFICIAL_KERNEL_INITRD_MISSING')
+    # QEMU 7.2 otherwise sizes the translation cache from host RAM (up to 1 GiB),
+    # competing with the 512 MiB guest inside Docker's 1536 MiB memory limit.
+    command = ['/usr/bin/qemu-system-x86_64', '-accel', 'tcg,thread=single,tb-size=64', '-smp', '1', '-m', '512',
+               '-kernel', str(kernel), '-initrd', str(initrd), '-append',
+               'root=/dev/vda rw console=ttyS0 earlyprintk=serial,ttyS0,115200 '
+               'systemd.unit=jeongeum-catchup-probe.target panic=-1',
+               '-drive', 'file=' + str(disk) + ',format=raw,if=virtio', '-nic', 'none',
+               '-nographic', '-monitor', 'none', '-no-reboot']
+    serial_path = Path('/vmwork/serial.private.log')
+    report = execute_qemu(command, serial_path)
+    # Linux RUSAGE_CHILDREN includes image preparation as well as the emulator.
+    report['qaChildPeakRssKiB'] = resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss
+    report['bootKernel'] = kernel.name.removeprefix('vmlinuz-')
     report['qemuVersion'] = run(['/usr/bin/qemu-system-x86_64', '--version']).stdout.decode().splitlines()[0]
+    if report['passed']:
+        need(report['kernelVersion'] == report['bootKernel'], 'GUEST_KERNEL_VERSION_MISMATCH')
+        report.update(
+            timerSchedule='hourly/Persistent=true; first timer keeps production AccuracySec=30s/RandomizedDelaySec=20s',
+            timeoutTimerSubstitution='Dedicated second timer uses AccuracySec=1us/RandomizedDelaySec=0; same service/default 120s readiness',
+            serviceSubstitutions=['qualification config/script/state/write paths',
+                                  'official digest-pinned Python3.13 binary path (production requires >=3.12)',
+                                  'docker.service transport sentinel, not a Docker daemon'],
+            transportScope='strict self-target Docker shim and local versioned object store; actual PG17 snapshot/dump and age',
+            fixtureSchema='39 tables/29 sequences/manual successful V1-V12 history; not application migration execution',
+            actualAwsAccessed=False, developmentDatabaseAccessed=False, actualRecoveryIdentityUsed=False, hostClockChanged=False)
     print(json.dumps(report), flush=True)
     return 0 if report['passed'] else 1
 
 
+def guest_result():
+    try:
+        return guest_main()
+    except Exception as error:
+        # Reporting must also work if journald or the service being tested failed.
+        try:
+            (ROOT / 'failure.private.log').write_text(traceback.format_exc())
+        except OSError:
+            pass
+        return {'passed': False, 'failureStage': STAGE, 'completedChecks': CHECKS,
+                'failureCode': public_failure_code(error)}
+
+
 if __name__ == '__main__':
     if sys.argv[1:] == ['--guest']:
-        try:
-            result = guest_main()
-        except BaseException as error:
-            (ROOT / 'failure.private.log').write_text(traceback.format_exc())
-            journal = run(['/bin/journalctl', '-b', '-u', SERVICE, '--no-pager', '-o', 'cat'], allow_failure=True)
-            (ROOT / 'backup-unit.private.log').write_bytes(journal.stdout)
-            result = {'passed': False, 'failureStage': STAGE, 'failureCode': str(error),
-                      'exceptionType': type(error).__name__, 'completedChecks': CHECKS,
-                      'serviceProperties': properties(SERVICE),
-                      'backupErrorCodes': sorted(set(re.findall(r'(?:OPERATIONAL|BACKUP)_[A-Z0-9_]+', journal.stdout.decode(errors='replace'))))}
+        result = guest_result()
         payload = RESULT_MARKER + base64.b64encode(json.dumps(result).encode()).decode() + '\n'
         with open('/dev/ttyS0', 'w') as console:
             console.write(payload)
@@ -391,8 +524,8 @@ if __name__ == '__main__':
         try:
             sys.exit(host_main())
         except Exception as error:
-            print(json.dumps({'passed': False, 'failureStage': 'outer-guest-boot',
-                              'failureCode': str(error), 'exceptionType': type(error).__name__}), flush=True)
+            print(json.dumps({'passed': False, 'failureStage': 'outer-guest-setup',
+                              'failureCode': public_failure_code(error)}), flush=True)
             sys.exit(1)
     else:
         raise SystemExit('ARGUMENTS_REJECTED')
