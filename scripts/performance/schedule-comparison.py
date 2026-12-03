@@ -35,6 +35,8 @@ def main():
     parser.add_argument("before", type=Path)
     parser.add_argument("after", type=Path)
     parser.add_argument("output", type=Path)
+    parser.add_argument("--before-label", default="Exclusive guard")
+    parser.add_argument("--after-label", default="Shared guard")
     args = parser.parse_args()
     arms = [series(args.before), series(args.after)]
     users = [1, 5, 10, 30]
@@ -43,12 +45,12 @@ def main():
     drawing.add(String(24, 303, "31-day schedule on synthetic PostgreSQL", fontName="Helvetica-Bold", fontSize=18))
     chart(drawing, 24, "p95 response time (ms)", [[a[u]["read"]["p95"]["median"] for u in users] for a in arms])
     chart(drawing, 400, "Throughput (requests/s)", [[a[u]["totalRps"]["median"] for u in users] for a in arms])
-    for x, color, label in [(224, "#65758b", "Exclusive guard"), (391, "#147b70", "Shared guard")]:
+    for x, color, label in [(224, "#65758b", args.before_label), (391, "#147b70", args.after_label)]:
         drawing.add(Rect(x, 12, 12, 10, fillColor=colors.HexColor(color), strokeColor=None))
         drawing.add(String(x + 18, 13, label, fontSize=10))
     svg = renderSVG.drawToString(drawing)
     svg = svg.replace("<title>...</title>", "<title>31-day schedule latency and throughput</title>", 1)
-    svg = svg.replace("<desc>...</desc>", "<desc>Exclusive and shared directory guards at 1, 5, 10 and 30 users. Values are medians of repeated synthetic trials.</desc>", 1)
+    svg = svg.replace("<desc>...</desc>", "<desc>Comparison at 1, 5, 10 and 30 users. Values are medians of repeated synthetic trials.</desc>", 1)
     args.output.write_text(svg, encoding="utf-8")
 
 
