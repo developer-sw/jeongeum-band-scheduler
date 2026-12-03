@@ -145,11 +145,12 @@ try {
   const execution = docker(['start', '-a', ownedId], {allowFailure: true, timeout: 840000});
   await writeFile(path.join(directory, 'execution.private.log'), Buffer.concat([execution.stdout ?? Buffer.alloc(0), execution.stderr ?? Buffer.alloc(0)]), {mode: 0o600, flag: 'wx'});
   need(!execution.error, execution.error?.code === 'ETIMEDOUT' ? 'OUTER_CONTAINER_CLIENT_TIMEOUT' : 'OUTER_CONTAINER_CLIENT_FAILED');
-  need(!guardContainer().State.OOMKilled, 'OUTER_CONTAINER_OOM_KILLED');
+  report.outerContainerOomKilled = guardContainer().State.OOMKilled === true;
   const lines = (execution.stdout ?? Buffer.alloc(0)).toString('utf8').trim().split(/\r?\n/);
-  need(lines.at(-1), 'OUTER_GUEST_REPORT_MISSING');
+  need(lines.at(-1), report.outerContainerOomKilled ? 'OUTER_CONTAINER_OOM_KILLED' : 'OUTER_GUEST_REPORT_MISSING');
   const guest = JSON.parse(lines.at(-1));
   report.guest = guest;
+  need(!report.outerContainerOomKilled, 'OUTER_CONTAINER_OOM_KILLED');
   need(execution.status === 0 && guest.passed === true, 'REAL_SYSTEMD_GUEST_FAILED');
   need(text(['wait', ownedId]) === '0', 'OUTER_CONTAINER_EXIT_FAILED');
   report.passed = true;

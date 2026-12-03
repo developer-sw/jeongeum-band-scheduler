@@ -11,8 +11,10 @@ import datetime as dt
 import hashlib
 import importlib.util
 import json
+import math
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import sys
@@ -305,14 +307,7 @@ def guest_main():
             'calendarWaitSeconds': calendar_wait,
             'catchupElapsedSeconds': round(catchup_elapsed, 3),
             'timeoutObservedSeconds': round(timeout_observed, 3),
-            'kernelVersion': os.uname().release, 'firstInvocationIdObserved': bool(first_id),
-            'timerSchedule': 'hourly/Persistent=true; first timer keeps production AccuracySec=30s/RandomizedDelaySec=20s',
-            'timeoutTimerSubstitution': 'Dedicated second timer uses AccuracySec=1us/RandomizedDelaySec=0; same service/default 120s readiness',
-            'serviceSubstitutions': ['qualification config/script/state/write paths', 'official digest-pinned Python3.13 binary path (production requires >=3.12)', 'docker.service transport sentinel, not a Docker daemon'],
-            'transportScope': 'strict self-target Docker shim and local versioned object store; actual PG17 snapshot/dump and age',
-            'fixtureSchema': '39 tables/29 sequences/manual successful V1-V12 history; not application migration execution',
-            'actualAwsAccessed': False, 'developmentDatabaseAccessed': False,
-            'actualRecoveryIdentityUsed': False, 'hostClockChanged': False}
+            'kernelVersion': os.uname().release, 'firstInvocationIdObserved': bool(first_id)}
 
 
 def prepare_guest():
@@ -380,17 +375,35 @@ def boot_diagnostics(serial):
 def read_result(serial, marker_count):
     need(marker_count != 0, 'GUEST_RESULT_MISSING')
     need(marker_count == 1, 'GUEST_RESULT_DUPLICATE')
-    encoded = serial.split(RESULT_MARKER.encode(), 1)[1].split(b'\n', 1)[0].rstrip(b'\r')
-    need(0 < len(encoded) <= 16384, 'GUEST_RESULT_MALFORMED')
+    frame, newline, _ = serial.split(RESULT_MARKER.encode(), 1)[1].partition(b'\n')
+    encoded = frame.removesuffix(b'\r')
+    need(newline and 0 < len(encoded) <= 16384, 'GUEST_RESULT_MALFORMED')
     try:
         report = json.loads(base64.b64decode(encoded, validate=True))
     except (ValueError, binascii.Error, RecursionError):
         raise QualificationFailure('GUEST_RESULT_MALFORMED') from None
     need(isinstance(report, dict) and type(report.get('passed')) is bool, 'GUEST_RESULT_MALFORMED')
-    if report['passed']:
-        need(isinstance(report.get('checks'), list) and report.get('checkCount') == len(report['checks'])
-             and report['checks'] == list(EXPECTED_CHECKS), 'GUEST_CHECKS_INCOMPLETE')
-    return report
+    if not report['passed']:
+        stage, code = report.get('failureStage'), report.get('failureCode')
+        completed = report.get('completedChecks')
+        need(isinstance(completed, list), 'GUEST_RESULT_MALFORMED')
+        return {'passed': False, 'failureStage': stage if stage in GUEST_STAGES else 'guest',
+                'failureCode': code if code in GUEST_FAILURES else 'QUALIFICATION_UNEXPECTED_FAILURE',
+                'completedChecks': [name for name in EXPECTED_CHECKS if name in completed]}
+    need(report.get('checkCount') == len(EXPECTED_CHECKS) and report.get('checks') == list(EXPECTED_CHECKS)
+         and report.get('firstInvocationIdObserved') is True, 'GUEST_CHECKS_INCOMPLETE')
+    public = {'passed': True, 'checkCount': len(EXPECTED_CHECKS), 'checks': list(EXPECTED_CHECKS),
+              'firstInvocationIdObserved': True}
+    for key in ('calendarWaitSeconds', 'catchupElapsedSeconds', 'timeoutObservedSeconds'):
+        value = report.get(key)
+        need(type(value) in (int, float) and 0 <= value <= 660 and math.isfinite(value), 'GUEST_RESULT_MALFORMED')
+        public[key] = value
+    for key, pattern in [('kernelVersion', r'[0-9][0-9a-z.+~-]{0,63}-amd64'), ('pythonVersion', r'\d+\.\d+\.\d+'),
+                         ('systemdVersion', r'systemd \d+ \([0-9][0-9a-z.+:~-]{0,50}\)')]:
+        value = report.get(key)
+        need(isinstance(value, str) and re.fullmatch(pattern, value), 'GUEST_RESULT_MALFORMED')
+        public[key] = value
+    return public
 
 
 EXPECTED_CHECKS = (
@@ -403,6 +416,16 @@ EXPECTED_CHECKS = (
     'timeout_keeps_previous_verified_success_and_objects', 'timeout_waits_real_120_second_budget',
     'source_preserved_after_timeout_restart',
 )
+
+GUEST_STAGES = ('initial', 'prepare-real-postgresql-and-qualification-config',
+                'wait-for-natural-calendar-test-window', 'activate-production-calendar-with-missed-stamp',
+                'restart-timer-with-fresh-persistent-state', 'actual-service-readiness-timeout-and-overlap-lock')
+GUEST_FAILURES = (*EXPECTED_CHECKS, 'PRODUCTION_SERVICE_SHAPE_CHANGED', 'PRODUCTION_TIMER_SHAPE_CHANGED',
+                  'CALENDAR_CLOCK_REJECTED', 'CALENDAR_WINDOW_NOT_READY', 'MISSED_HOUR_DID_NOT_START_SERVICE',
+                  'READINESS_NOT_OBSERVED', 'DELAYED_BACKUP_DID_NOT_FINISH', 'TIMEOUT_TIMER_DID_NOT_START_SERVICE',
+                  'TIMEOUT_READINESS_NOT_OBSERVED', 'READINESS_TIMEOUT_NOT_BOUNDED', 'QUALIFICATION_OS_ERROR',
+                  'QUALIFICATION_COMMAND_TIMED_OUT', 'GUEST_COMMAND_FAILED_gosu', 'GUEST_COMMAND_FAILED_systemctl',
+                  'GUEST_COMMAND_FAILED_journalctl', 'GUEST_COMMAND_FAILED_python3.13')
 
 
 def execute_qemu(command, serial_path):
@@ -454,21 +477,37 @@ def host_main():
     report = execute_qemu(command, serial_path)
     report['bootKernel'] = kernel.name.removeprefix('vmlinuz-')
     report['qemuVersion'] = run(['/usr/bin/qemu-system-x86_64', '--version']).stdout.decode().splitlines()[0]
+    if report['passed']:
+        need(report['kernelVersion'] == report['bootKernel'], 'GUEST_KERNEL_VERSION_MISMATCH')
+        report.update(
+            timerSchedule='hourly/Persistent=true; first timer keeps production AccuracySec=30s/RandomizedDelaySec=20s',
+            timeoutTimerSubstitution='Dedicated second timer uses AccuracySec=1us/RandomizedDelaySec=0; same service/default 120s readiness',
+            serviceSubstitutions=['qualification config/script/state/write paths',
+                                  'official digest-pinned Python3.13 binary path (production requires >=3.12)',
+                                  'docker.service transport sentinel, not a Docker daemon'],
+            transportScope='strict self-target Docker shim and local versioned object store; actual PG17 snapshot/dump and age',
+            fixtureSchema='39 tables/29 sequences/manual successful V1-V12 history; not application migration execution',
+            actualAwsAccessed=False, developmentDatabaseAccessed=False, actualRecoveryIdentityUsed=False, hostClockChanged=False)
     print(json.dumps(report), flush=True)
     return 0 if report['passed'] else 1
 
 
+def guest_result():
+    try:
+        return guest_main()
+    except Exception as error:
+        # Reporting must also work if journald or the service being tested failed.
+        try:
+            (ROOT / 'failure.private.log').write_text(traceback.format_exc())
+        except OSError:
+            pass
+        return {'passed': False, 'failureStage': STAGE, 'completedChecks': CHECKS,
+                'failureCode': public_failure_code(error)}
+
+
 if __name__ == '__main__':
     if sys.argv[1:] == ['--guest']:
-        try:
-            result = guest_main()
-        except BaseException as error:
-            try:
-                (ROOT / 'failure.private.log').write_text(traceback.format_exc())
-            except OSError:
-                pass
-            result = {'passed': False, 'failureStage': STAGE, 'completedChecks': CHECKS,
-                      'failureCode': public_failure_code(error)}
+        result = guest_result()
         payload = RESULT_MARKER + base64.b64encode(json.dumps(result).encode()).decode() + '\n'
         with open('/dev/ttyS0', 'w') as console:
             console.write(payload)

@@ -93,19 +93,32 @@ class GuestResultTests(unittest.TestCase):
         return qa.RESULT_MARKER.encode() + base64.b64encode(json.dumps(report).encode()) + b'\r\n'
 
     def test_transport_requires_one_complete_report_and_all_checks(self):
-        report = {'passed': True, 'checkCount': 18, 'checks': list(qa.EXPECTED_CHECKS)}
+        report = {'passed': True, 'checkCount': 18, 'checks': list(qa.EXPECTED_CHECKS),
+                  'systemdVersion': 'systemd 252 (252.39-1~deb12u2)', 'pythonVersion': '3.13.17',
+                  'kernelVersion': '6.1.0-57-amd64', 'firstInvocationIdObserved': True,
+                  'calendarWaitSeconds': 0, 'catchupElapsedSeconds': 31.0, 'timeoutObservedSeconds': 118.5}
         frame = self.marker(report)
         self.assertEqual(qa.read_result(frame, 1), report)
         for serial, error in [
             (b'private stderr', 'GUEST_RESULT_MISSING'),
             (frame + frame, 'GUEST_RESULT_DUPLICATE'),
-            (frame.rstrip() + b'!', 'GUEST_RESULT_MALFORMED'),
-            (qa.RESULT_MARKER.encode() + b'eA==', 'GUEST_RESULT_MALFORMED'),
+            (frame.rstrip(), 'GUEST_RESULT_MALFORMED'),
+            (frame.rstrip() + b'!\n', 'GUEST_RESULT_MALFORMED'),
+            (qa.RESULT_MARKER.encode() + b'eA==\n', 'GUEST_RESULT_MALFORMED'),
             (self.marker({'passed': 'true'}), 'GUEST_RESULT_MALFORMED'),
             (self.marker({'passed': True, 'checks': [], 'checkCount': 0}), 'GUEST_CHECKS_INCOMPLETE'),
+            (self.marker(dict(report, systemdVersion='secret')), 'GUEST_RESULT_MALFORMED'),
+            (self.marker(dict(report, timeoutObservedSeconds=float('nan'))), 'GUEST_RESULT_MALFORMED'),
         ]:
             with self.subTest(error=error), self.assertRaisesRegex(qa.QualificationFailure, '^' + error + '$'):
                 qa.read_result(serial, serial.count(qa.RESULT_MARKER.encode()))
+        self.assertNotIn('secret', json.dumps(qa.read_result(self.marker(dict(report, private='secret')), 1)))
+        failure = {'passed': False, 'failureStage': 'secret', 'failureCode': 'secret',
+                   'completedChecks': ['real_systemd_pid_1', 'secret'], 'journal': 'secret'}
+        public = qa.read_result(self.marker(failure), 1)
+        self.assertFalse(public['passed'])
+        self.assertEqual(public['completedChecks'], ['real_systemd_pid_1'])
+        self.assertNotIn('secret', json.dumps(public))
 
     def test_exit_timeout_signal_and_panic_have_separate_safe_evidence(self):
         for status, timed_out, serial, expected in [
@@ -141,6 +154,15 @@ class GuestResultTests(unittest.TestCase):
             self.assertEqual(report['failureCode'], 'QEMU_START_FAILED')
             self.assertNotIn('sensitive', json.dumps(report))
         self.assertEqual(qa.public_failure_code(RuntimeError('secret')), 'QUALIFICATION_UNEXPECTED_FAILURE')
+
+    def test_probe_failure_is_reportable_even_without_journal_service_or_writable_logs(self):
+        with patch.object(qa, 'guest_main', side_effect=qa.QualificationFailure('READINESS_NOT_OBSERVED')), \
+                patch.object(Path, 'write_text', side_effect=OSError('sensitive path')), \
+                patch.object(qa, 'run', side_effect=AssertionError('report must not depend on a guest service')):
+            report = qa.guest_result()
+        self.assertEqual(report['failureCode'], 'READINESS_NOT_OBSERVED')
+        self.assertFalse(report['passed'])
+        self.assertNotIn('sensitive', json.dumps(report))
 
 
 if __name__ == '__main__':
