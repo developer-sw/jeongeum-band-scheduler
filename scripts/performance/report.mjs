@@ -66,6 +66,7 @@ const classifySql = (query) => {
   if (/FROM booking_days WHERE reservation_date BETWEEN/i.test(query)) return "booking_day_status_range";
   if (/FROM reservations WHERE reservation_date BETWEEN/i.test(query)) return "reservation_range";
   if (/FROM teams WHERE id = \$/i.test(query)) return "team_by_id";
+  if (/SELECT id, name, status = \$\d+ AS active FROM teams WHERE id IN \(/i.test(query)) return "schedule_team_metadata";
   if (/^BEGIN$/i.test(query)) return "transaction_begin";
   if (/FROM assets ORDER BY id FOR SHARE/i.test(query)) return "instrument_share";
   if (/FROM assets.*FOR (?:NO KEY )?UPDATE/is.test(query)) return "instrument_row_lock";
@@ -76,6 +77,8 @@ const selectedSql = (runs) => {
   const guardModes = { directory_share: /FROM directory_mutation_guard.*FOR SHARE/is,
     directory_exclusive: /FROM directory_mutation_guard.*FOR UPDATE/is };
   for (const mode of Object.keys(guardModes)) labels.add(mode);
+  labels.add("team_by_id");
+  labels.add("schedule_team_metadata");
   return Object.fromEntries([...labels].sort().map((label) => {
     const matching = run => run.statements.filter(s => guardModes[label]?.test(s.query) || classifySql(s.query) === label);
     return [label, {

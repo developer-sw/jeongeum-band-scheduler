@@ -2,12 +2,16 @@ package kr.jeongeum.scheduler.team.repository;
 
 import java.sql.Timestamp;
 import java.time.Instant;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import kr.jeongeum.scheduler.team.api.TeamMemberResponse;
 import kr.jeongeum.scheduler.team.domain.Team;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
+import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Repository;
 
 @Repository
@@ -15,7 +19,25 @@ public class TeamRepository {
     private static final RowMapper<Team> MAPPER = (row, index) -> new Team(row.getLong("id"),
             row.getString("name"), row.getString("kind"), row.getString("status"), row.getLong("version"));
     private final JdbcTemplate jdbc;
-    public TeamRepository(JdbcTemplate jdbc) { this.jdbc = jdbc; }
+    private final NamedParameterJdbcTemplate namedJdbc;
+    public TeamRepository(JdbcTemplate jdbc) {
+        this.jdbc = jdbc;
+        this.namedJdbc = new NamedParameterJdbcTemplate(jdbc);
+    }
+    public record ScheduleMetadata(String name, boolean active) {}
+
+    public Map<Long, ScheduleMetadata> scheduleMetadata(Set<Long> ids) {
+        if (ids.isEmpty()) { return Map.of(); }
+        return namedJdbc.query("""
+                SELECT id, name, status = 'ACTIVE' AS active FROM teams WHERE id IN (:ids)
+                """, Map.of("ids", ids), rows -> {
+            Map<Long, ScheduleMetadata> metadata = new HashMap<>();
+            while (rows.next()) {
+                metadata.put(rows.getLong("id"), new ScheduleMetadata(rows.getString("name"), rows.getBoolean("active")));
+            }
+            return Map.copyOf(metadata);
+        });
+    }
     public List<Team> list() { return jdbc.query("SELECT * FROM teams WHERE status = 'ACTIVE' ORDER BY id", MAPPER); }
     public Optional<Team> findById(long id) {
         return jdbc.query("SELECT * FROM teams WHERE id = ?", MAPPER, id).stream().findFirst();

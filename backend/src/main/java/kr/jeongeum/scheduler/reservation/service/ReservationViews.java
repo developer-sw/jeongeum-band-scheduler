@@ -3,7 +3,9 @@ package kr.jeongeum.scheduler.reservation.service;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
+import java.util.function.BooleanSupplier;
 import java.util.stream.Collectors;
 import kr.jeongeum.scheduler.common.api.ApiException;
 import kr.jeongeum.scheduler.common.api.DirectoryInputs;
@@ -18,6 +20,7 @@ import kr.jeongeum.scheduler.reservation.domain.Reservation;
 import kr.jeongeum.scheduler.reservation.domain.TimeBlock;
 import kr.jeongeum.scheduler.reservation.repository.ReservationRepository;
 import kr.jeongeum.scheduler.team.repository.TeamRepository;
+import kr.jeongeum.scheduler.team.repository.TeamRepository.ScheduleMetadata;
 import org.springframework.stereotype.Service;
 
 @Service
@@ -77,12 +80,26 @@ public class ReservationViews {
     }
     public ReservationSummary summary(Context context, Reservation reservation, List<String> codes, Instant now) {
         String name = reservation.teamId() == null ? null : teams.findById(reservation.teamId()).map(team -> team.name()).orElse(null);
+        return summary(context, reservation, codes, now, name, () -> activeChangeSubject(reservation));
+    }
+    Map<Long, ScheduleMetadata> scheduleTeams(List<Reservation> confirmed) {
+        return teams.scheduleMetadata(confirmed.stream().map(Reservation::teamId).filter(Objects::nonNull).collect(Collectors.toSet()));
+    }
+    ReservationSummary scheduleSummary(Context context, Reservation reservation, List<String> codes, Instant now,
+            ScheduleMetadata team) {
+        String name = team == null ? null : team.name();
+        return summary(context, reservation, codes, now, name, () -> reservation.ownerUserId() == null
+                ? reservation.teamId() == null || (team != null && team.active())
+                : activeChangeSubject(reservation));
+    }
+    private ReservationSummary summary(Context context, Reservation reservation, List<String> codes, Instant now,
+            String name, BooleanSupplier activeSubject) {
         return new ReservationSummary(Long.toString(reservation.id()), reservation.version(), reservation.ownerType(),
                 reservation.purpose(), string(reservation.teamId()), name, codes, reservation.status(),
                 TimeBlock.require(reservation.blockCode()).phase(reservation.date(), now), mine(context, reservation),
                 "CONFIRMED".equals(reservation.status()) && now.isBefore(reservation.endsAt()) && cancelAuthority(context, reservation),
                 "CONFIRMED".equals(reservation.status()) && now.isBefore(reservation.startsAt())
-                        && cancelAuthority(context, reservation) && activeChangeSubject(reservation),
+                        && cancelAuthority(context, reservation) && activeSubject.getAsBoolean(),
                 reservation.originKind(), reservation.quotaExempt());
     }
     public ReservationResponse detail(Context context, Reservation reservation, Instant now) {

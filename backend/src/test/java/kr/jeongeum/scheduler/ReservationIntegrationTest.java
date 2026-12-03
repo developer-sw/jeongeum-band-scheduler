@@ -39,12 +39,14 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 import kr.jeongeum.scheduler.invitation.service.InvitationTokens;
 import kr.jeongeum.scheduler.common.concurrency.DirectoryMutationGuard;
+import kr.jeongeum.scheduler.common.security.MemberAccess;
 import kr.jeongeum.scheduler.recurring.service.RecurringOpeningService;
 import kr.jeongeum.scheduler.reservation.repository.ReservationRepository;
 import kr.jeongeum.scheduler.reservation.service.ReservationViews;
 import kr.jeongeum.scheduler.reservation.service.ScheduleService;
 import kr.jeongeum.scheduler.member.domain.Member;
 import kr.jeongeum.scheduler.member.repository.MemberRepository;
+import kr.jeongeum.scheduler.team.repository.TeamRepository;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -105,8 +107,8 @@ class ReservationIntegrationTest {
     @Autowired ObjectMapper json;
     @Autowired TestClock clock;
     @Autowired PlatformTransactionManager transactions;
-    @Autowired ReservationViews views;
     @Autowired RecurringOpeningService opening;
+    @Autowired TeamRepository teams;
 
     private String password;
     private Person administrator;
@@ -231,8 +233,75 @@ class ReservationIntegrationTest {
     }
 
     @Test
-    void sharedGuardAndFinalReadsUseOnePhysicalReadCommittedTransaction() {
+    void scheduleTeamMetadataPreservesNamesAndSeparateAuthoritiesAfterAQueuedRename() throws Exception {
+        Person creator = person("MEMBER");
+        Person leader = person("MEMBER");
+        Person outsider = person("MEMBER");
+        long regular = team("REGULAR");
+        long additional = team("ADDITIONAL");
+        join(regular, creator, false);
+        join(regular, leader, true);
+        join(additional, creator, false);
+        LocalDate tomorrow = TODAY.plusDays(1);
+        success(create(creator.client(), teamBody(TODAY, "B07", regular)), 201);
+        success(create(creator.client(), teamBody(tomorrow, "B07", regular)), 201);
+        success(create(creator.client(), teamBody(tomorrow, "B08", additional)), 201);
+        success(create(outsider.client(), personal(tomorrow, "B09", "DRUMS")), 201);
+        String path = "/api/v1/schedule?from=" + TODAY + "&to=" + TODAY.plusDays(30);
+        JsonNode before = success(leader.client().get(path), 200);
+        assertEquals(31, before.get("days").size());
+        assertTrue(block(before.at("/days/0"), "B07").at("/reservations/0/canChange").asBoolean());
+        try (var executor = Executors.newSingleThreadExecutor();
+                Connection writer = lock("SELECT id FROM directory_mutation_guard WHERE id=1 FOR UPDATE")) {
+            var waiting = executor.submit(() -> leader.client().get(path));
+            awaitWaiter("directory_mutation_guard");
+            try (var rename = writer.prepareStatement("UPDATE teams SET name='새 합성 조 이름' WHERE id=?");
+                    var demote = writer.prepareStatement("UPDATE team_memberships SET role='MEMBER' WHERE team_id=? AND roster_entry_id=?")) {
+                rename.setLong(1, regular);
+                assertEquals(1, rename.executeUpdate());
+                demote.setLong(1, regular);
+                demote.setLong(2, leader.rosterId());
+                assertEquals(1, demote.executeUpdate());
+            }
+            writer.commit();
+            JsonNode after = success(waiting.get(15, TimeUnit.SECONDS), 200);
+            for (int day : List.of(0, 1)) {
+                JsonNode entry = block(after.get("days").get(day), "B07").at("/reservations/0");
+                assertEquals("새 합성 조 이름", entry.get("teamName").asString());
+                assertTrue(entry.get("isMine").asBoolean());
+                assertFalse(entry.get("canCancel").asBoolean());
+                assertFalse(entry.get("canChange").asBoolean());
+            }
+        }
+        JsonNode outside = block(success(outsider.client().get(path), 200).at("/days/0"), "B07").at("/reservations/0");
+        assertEquals("새 합성 조 이름", outside.get("teamName").asString());
+        assertFalse(outside.get("isMine").asBoolean());
+        assertFalse(outside.get("canCancel").asBoolean());
+        assertFalse(outside.get("canChange").asBoolean());
+
+        // The lifecycle service normally cancels future bookings during disbanding.
+        // This fixture isolates the summary's handling of a still-confirmed booking.
+        assertEquals(1, jdbc.update("UPDATE teams SET status='DISBANDED' WHERE id=?", additional));
+        assertEquals(1, jdbc.update("UPDATE users SET status='INACTIVE' WHERE id=?", outsider.member().id()));
+        JsonNode day = success(administrator.client().get("/api/v1/schedule?from=" + tomorrow + "&to=" + tomorrow), 200).at("/days/0");
+        JsonNode disbanded = block(day, "B08").at("/reservations/0");
+        assertEquals("합성 예약 조", disbanded.get("teamName").asString());
+        assertTrue(disbanded.get("canCancel").asBoolean());
+        assertFalse(disbanded.get("canChange").asBoolean());
+        JsonNode personal = block(day, "B09").at("/reservations/0");
+        assertTrue(personal.get("canCancel").asBoolean());
+        assertFalse(personal.get("canChange").asBoolean());
+        assertEquals(Map.of(), teams.scheduleMetadata(Set.of()));
+        assertEquals(Set.of(regular, additional), teams.scheduleMetadata(Set.of(regular, additional, Long.MAX_VALUE)).keySet());
+    }
+
+    @Test
+    void sharedGuardAndFinalReadsUseOnePhysicalReadCommittedTransaction() throws Exception {
         opening.openDate(TODAY);
+        long team = team("REGULAR");
+        join(team, administrator, true);
+        success(create(administrator.client(), teamBody(TODAY, "B07", team)), 201);
+        success(create(administrator.client(), teamBody(TODAY, "B08", team)), 201);
         var observations = new ArrayList<Map<String,Object>>();
         Runnable observe = () -> observations.add(jdbc.queryForMap("""
                 SELECT pg_backend_pid() AS pid, pg_current_xact_id()::text AS xid,
@@ -249,14 +318,22 @@ class ReservationIntegrationTest {
                 observe.run(); return super.quotasBetween(from, to);
             }
         };
-        var service = new ScheduleService(repository, views, guard, clock, opening, transactions);
+        var teamRepository = new TeamRepository(jdbc) {
+            @Override public Map<Long, ScheduleMetadata> scheduleMetadata(Set<Long> ids) {
+                assertEquals(Set.of(team), ids);
+                observe.run();
+                return super.scheduleMetadata(ids);
+            }
+        };
+        var scheduleViews = new ReservationViews(new MemberAccess(members), members, teamRepository, repository);
+        var service = new ScheduleService(repository, scheduleViews, guard, clock, opening, transactions);
         var outer = new TransactionTemplate(transactions);
         outer.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
         outer.setReadOnly(true);
         outer.executeWithoutResult(tx -> {
             Integer outerPid = jdbc.queryForObject("SELECT pg_backend_pid()", Integer.class);
             service.schedule(administrator.member().id(), TODAY.toString(), TODAY.toString());
-            assertEquals(3, observations.size());
+            assertEquals(4, observations.size());
             assertEquals(1, observations.stream().distinct().count());
             var actual = observations.get(0);
             assertNotEquals(outerPid, actual.get("pid"));

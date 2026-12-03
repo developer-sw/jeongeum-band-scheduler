@@ -20,6 +20,7 @@ import kr.jeongeum.scheduler.reservation.domain.Instrument;
 import kr.jeongeum.scheduler.reservation.domain.Reservation;
 import kr.jeongeum.scheduler.reservation.domain.TimeBlock;
 import kr.jeongeum.scheduler.reservation.repository.ReservationRepository;
+import kr.jeongeum.scheduler.team.repository.TeamRepository.ScheduleMetadata;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
@@ -92,12 +93,14 @@ public class ScheduleService {
         requireRange(from, to, today);
         Map<Long,List<String>> codes = reservations.instrumentsBetween(from, to);
         Map<ReservationRepository.QuotaKey,Integer> quotas = reservations.quotasBetween(from, to);
-        Map<LocalDate,List<Reservation>> byDay = reservations.between(from, to).stream()
-                .filter(reservation -> "CONFIRMED".equals(reservation.status()))
+        List<Reservation> confirmed = reservations.between(from, to).stream()
+                .filter(reservation -> "CONFIRMED".equals(reservation.status())).toList();
+        Map<Long, ScheduleMetadata> teams = views.scheduleTeams(confirmed);
+        Map<LocalDate,List<Reservation>> byDay = confirmed.stream()
                 .collect(Collectors.groupingBy(Reservation::date));
         List<ScheduleResponse.Day> days = new ArrayList<>();
         for (LocalDate date = from; !date.isAfter(to); date = date.plusDays(1)) {
-            days.add(day(context, date, statuses.get(date), byDay.getOrDefault(date, List.of()), codes, quotas, now));
+            days.add(day(context, date, statuses.get(date), byDay.getOrDefault(date, List.of()), codes, quotas, teams, now));
         }
         return new ScheduleResponse(today, BookingWindow.through(today), now, TimeBlock.SEOUL.getId(),
                 context.instruments().stream().map(InstrumentResponse::from).toList(), days);
@@ -108,7 +111,7 @@ public class ScheduleService {
     }
     private ScheduleResponse.Day day(ReservationViews.Context context, LocalDate date, String status,
             List<Reservation> confirmed, Map<Long,List<String>> codes,
-            Map<ReservationRepository.QuotaKey,Integer> quotas, Instant now) {
+            Map<ReservationRepository.QuotaKey,Integer> quotas, Map<Long, ScheduleMetadata> teams, Instant now) {
         int personalUsed = quotas.getOrDefault(new ReservationRepository.QuotaKey(date, context.actor().id(), null), 0);
         List<ScheduleResponse.TeamQuota> teamQuotas = context.memberships().stream().map(membership -> {
             int used = quotas.getOrDefault(new ReservationRepository.QuotaKey(date, null, Long.parseLong(membership.teamId())), 0);
@@ -130,7 +133,9 @@ public class ScheduleService {
                     && teamQuotas.stream().anyMatch(quota -> quota.usedMinutes() + consumption <= 120);
             blocks.add(new ScheduleResponse.Block(block.name(), block.startsAt(date), block.endsAt(date), block.durationMinutes(),
                     block.phase(date, now), block.remainingMinutes(date, now), personal, team, available, context.faults(), context.faults(),
-                    occupancies.stream().map(reservation -> views.summary(context, reservation, codes.getOrDefault(reservation.id(), List.of()), now)).toList()));
+                    occupancies.stream().map(reservation -> views.scheduleSummary(context, reservation,
+                            codes.getOrDefault(reservation.id(), List.of()), now,
+                            reservation.teamId() == null ? null : teams.get(reservation.teamId()))).toList()));
         }
         return new ScheduleResponse.Day(date, status, new ScheduleResponse.Quota(personalUsed, Math.max(0, 120 - personalUsed)), teamQuotas, blocks);
     }
