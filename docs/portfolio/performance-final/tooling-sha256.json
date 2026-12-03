@@ -1,0 +1,10 @@
+{
+  "scripts/performance/PoolProbe.java": "7c6cdb813f8dfb12d975868fa158f06bb9aa2e7dc0320abf4e5950edb9118d80",
+  "scripts/performance/baseline.mjs": "28b2e76602173afdcf15ebf19f93e4b3e0472022e822d8f8426f2dc517f79fcc",
+  "scripts/performance/baseline.test.mjs": "4aa6e4db10f7ee3bcf0bb5b78a1ebd130df5310098e1390a6d18d7cad7e687f8",
+  "scripts/performance/fixture.sql": "9949d8131ceaabcd9fa247b9461c015581f077b2d1f2fbf90246a1bc0c8433a3",
+  "scripts/performance/report.mjs": "3a5d0ff2870a3a267a39106cebda67fef870ac5d28db57bb2d190b160354ee25",
+  "scripts/performance/schedule-comparison.py": "519e4ffc24cabe61587e6bf0ca37aaaed6e5c1f7cb49e9b0e3699f5431787c5e",
+  "scripts/performance/verify.sql": "c36f9b91cea19c9865fed6b4f378315bb5a7931ba535bf5d68610cb14251cb01",
+  "scripts/performance/baseline-opening-30.local.mjs": "7384cf457fa0e5621ab3d1ccd7a281791eca3de327dbce228fa968da4ef0ac77"
+}

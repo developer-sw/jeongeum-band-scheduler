@@ -1,0 +1,198 @@
+{
+  "counts": {
+    "requests": 155328,
+    "successes": 152904,
+    "expected409": 2424,
+    "replayed": 180,
+    "logical": 14028,
+    "trials": 390,
+    "runs": 8,
+    "hashes": 32
+  },
+  "runs": [
+    {
+      "arm": "A",
+      "mode": "full",
+      "id": "2026-12-03T08-23-14.589Z-7f7a7dbd302d",
+      "commit": "426c83acfb6d050a4f029c61245630f583a81ab8",
+      "backendTree": "e9f63464c9152af508b14b8bdba644683f768315",
+      "dateKST": "2026-12-03",
+      "checksums": {
+        "environment.json": "62201aa3097befd09c7dbcd29f5ccf106c96307744c66e6f51bbf8cf0bea62d2",
+        "results.json": "db174ffa7e420ccc1f1a3aa99efeecc2226e99e5af5a550b9da3fe7edfd7f587",
+        "requests.jsonl": "6ec2c28ae256fd7fedbb231f1cf20c2fb9b51ba74baf5ccf6abf6ba5c0bf7674",
+        "plans.json": "d79731f2566e8a15f4eec81c29fc0b76192169b3a32f6e24a6600a2af9041843"
+      },
+      "counts": {
+        "requests": 38718,
+        "successes": 38112,
+        "expected409": 606,
+        "replayed": 45,
+        "logical": 3507,
+        "trials": 90
+      },
+      "cleanupVerified": true
+    },
+    {
+      "arm": "B",
+      "mode": "full",
+      "id": "2026-12-03T08-31-10.522Z-5506f4b70d8e",
+      "commit": "62d7196433fa4a632e7f04ff7477abb3146b5959",
+      "backendTree": "08002b4a70d5facc2e9a2ce06ac57d2d30a06574",
+      "dateKST": "2026-12-03",
+      "checksums": {
+        "environment.json": "546272c9aa6f57e45a209a8ffe111683f6bb5f0969715f724314076c159e8f9c",
+        "results.json": "d7044cd9b46151517e7e7b97424dfae856d01c0a4e7134060e8796d32339cb24",
+        "requests.jsonl": "a6840072363f0f7d8482e8e40bdc6ed8fbf577875412a843281e9445472bee85",
+        "plans.json": "1a60efb2ee81401a30f29700023360878dcd10b542684d2bae6f3d053b1ab235"
+      },
+      "counts": {
+        "requests": 38718,
+        "successes": 38112,
+        "expected409": 606,
+        "replayed": 45,
+        "logical": 3507,
+        "trials": 90
+      },
+      "cleanupVerified": true
+    },
+    {
+      "arm": "B",
+      "mode": "full",
+      "id": "2026-12-03T08-37-03.516Z-41216fdaf1dc",
+      "commit": "62d7196433fa4a632e7f04ff7477abb3146b5959",
+      "backendTree": "08002b4a70d5facc2e9a2ce06ac57d2d30a06574",
+      "dateKST": "2026-12-03",
+      "checksums": {
+        "environment.json": "6155e8b00ddc19acfe58e81e50b3014a083279b5897df88d664efffc80860066",
+        "results.json": "502b79995b4c32f76e7d1d81691c5139229ffb148e3a70031b3aed3da0920ffb",
+        "requests.jsonl": "c3a3643451e7447ec843fd817b173cfce18f7f2617cf7fdae257ab917d8b2b37",
+        "plans.json": "dd5005d6ec7b3889ef7932aa91893c70dd8d509b84b79126a82188e00734ceaa"
+      },
+      "counts": {
+        "requests": 38718,
+        "successes": 38112,
+        "expected409": 606,
+        "replayed": 45,
+        "logical": 3507,
+        "trials": 90
+      },
+      "cleanupVerified": true
+    },
+    {
+      "arm": "A",
+      "mode": "full",
+      "id": "2026-12-03T08-42-48.514Z-021190dd2c56",
+      "commit": "426c83acfb6d050a4f029c61245630f583a81ab8",
+      "backendTree": "e9f63464c9152af508b14b8bdba644683f768315",
+      "dateKST": "2026-12-03",
+      "checksums": {
+        "environment.json": "11e29291519496476fd48dce21bfcfe86ff20660b562d4b7f783a087b203fe59",
+        "results.json": "9f2af2685f0644e86d873161a2d3cb367a0b8b736c67aef664e495ae32700e95",
+        "requests.jsonl": "63014c381b004b6fe6429d30e6cf52ea797e42cfb97553a40f63aa383e308222",
+        "plans.json": "b442929412083b7081578690cac4b0219f0d90e2c622784e81f3ae7552313913"
+      },
+      "counts": {
+        "requests": 38718,
+        "successes": 38112,
+        "expected409": 606,
+        "replayed": 45,
+        "logical": 3507,
+        "trials": 90
+      },
+      "cleanupVerified": true
+    },
+    {
+      "arm": "A",
+      "mode": "opening",
+      "id": "2026-12-03T08-50-49.860Z-900e84ea63ed",
+      "commit": "426c83acfb6d050a4f029c61245630f583a81ab8",
+      "backendTree": "e9f63464c9152af508b14b8bdba644683f768315",
+      "dateKST": "2026-12-03",
+      "checksums": {
+        "environment.json": "e43ca7410eeb1325df0876eb3de82a791a18c420bf570a917a8b13126efb4140",
+        "results.json": "c64aa5e75fb800725dc83106819b4c7968ec2cf176e246144797b5f1a32cb66a",
+        "requests.jsonl": "8685f8e74a183feb0452f702eb88cb3aef43ff5f8f5f28bbd93b97feff3c90a0",
+        "plans.json": "2f982ea395ed0c36d5970820c89c938e60c976289097b011cbfd028d7d32918f"
+      },
+      "counts": {
+        "requests": 138,
+        "successes": 138,
+        "expected409": 0,
+        "replayed": 0,
+        "logical": 0,
+        "trials": 12
+      },
+      "cleanupVerified": true
+    },
+    {
+      "arm": "B",
+      "mode": "opening",
+      "id": "2026-12-03T08-51-51.573Z-3c45f67a2609",
+      "commit": "62d7196433fa4a632e7f04ff7477abb3146b5959",
+      "backendTree": "08002b4a70d5facc2e9a2ce06ac57d2d30a06574",
+      "dateKST": "2026-12-03",
+      "checksums": {
+        "environment.json": "fec15bd66a54f8347e3d15f60f6279414ea8b5f6137f7ab4fab411a498d84ac7",
+        "results.json": "28f96ffde51f4e6e1e6e7519183f39e8ffd5713a2b499968efdb317b355275c8",
+        "requests.jsonl": "1108efd3477dfd1d8ba97db2c04dd01b934a01b2e5b64f0952796866793cc769",
+        "plans.json": "3ca4a5ea23513a2531b7864ec6d3132d3b83613bc3730fec7fad441971bed84a"
+      },
+      "counts": {
+        "requests": 138,
+        "successes": 138,
+        "expected409": 0,
+        "replayed": 0,
+        "logical": 0,
+        "trials": 12
+      },
+      "cleanupVerified": true
+    },
+    {
+      "arm": "B",
+      "mode": "opening",
+      "id": "2026-12-03T08-53-51.308Z-b0b74db159ed",
+      "commit": "62d7196433fa4a632e7f04ff7477abb3146b5959",
+      "backendTree": "08002b4a70d5facc2e9a2ce06ac57d2d30a06574",
+      "dateKST": "2026-12-03",
+      "checksums": {
+        "environment.json": "546c38b410672b37f19c6f804682231023d412d1bc4f83a4fd9f6900230fb25b",
+        "results.json": "14afdbda8ac1b0726088ae7c25a36e341aa50e01d2332b253434061728dea8bb",
+        "requests.jsonl": "abc52cb4f1c572dc8576b61627ed198c5640141653bd72351f5de8f3d1523428",
+        "plans.json": "1ee37193e3982250c753e5c7bfeac9b6d0e29fcec394a0475994995a44c12ec0"
+      },
+      "counts": {
+        "requests": 90,
+        "successes": 90,
+        "expected409": 0,
+        "replayed": 0,
+        "logical": 0,
+        "trials": 3
+      },
+      "cleanupVerified": true
+    },
+    {
+      "arm": "A",
+      "mode": "opening",
+      "id": "2026-12-03T08-54-34.786Z-0dc21ae442dd",
+      "commit": "426c83acfb6d050a4f029c61245630f583a81ab8",
+      "backendTree": "e9f63464c9152af508b14b8bdba644683f768315",
+      "dateKST": "2026-12-03",
+      "checksums": {
+        "environment.json": "b8ec2a0cbac26c1b44985956580a8ef3c4e29855f1a538d78057c7e31368ee9d",
+        "results.json": "80220a19fc58fd594edd3d10a2e99e3d58724740e78e21e2d925ef98c2fd3873",
+        "requests.jsonl": "15e7dacc82b6aadb4de31a9999bd382a72f4731935d1dbd4604b4f028b91000d",
+        "plans.json": "301754efa385d1464ce898162cb183afc13e07cf310528e77923072500cb68bc"
+      },
+      "counts": {
+        "requests": 90,
+        "successes": 90,
+        "expected409": 0,
+        "replayed": 0,
+        "logical": 0,
+        "trials": 3
+      },
+      "cleanupVerified": true
+    }
+  ]
+}

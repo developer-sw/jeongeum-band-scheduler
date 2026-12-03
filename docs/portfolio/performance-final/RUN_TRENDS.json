@@ -1,0 +1,3568 @@
+[
+  {
+    "id": "2026-12-03T08-23-14.589Z-7f7a7dbd302d",
+    "arm": "A",
+    "mode": "full",
+    "cases": [
+      {
+        "name": "read1",
+        "users": 1,
+        "requestKind": "read",
+        "repeats": 3,
+        "requests": 240,
+        "p50Ms": {
+          "min": 10.45,
+          "median": 10.714,
+          "max": 13.068
+        },
+        "p95Ms": {
+          "min": 12.728,
+          "median": 14.274,
+          "max": 17.154
+        },
+        "p99Ms": {
+          "min": 17.339,
+          "median": 18.082,
+          "max": 22.607
+        },
+        "rps": {
+          "min": 72.665,
+          "median": 88.392,
+          "max": 91.695
+        }
+      },
+      {
+        "name": "read1",
+        "users": 5,
+        "requestKind": "read",
+        "repeats": 3,
+        "requests": 1200,
+        "p50Ms": {
+          "min": 17.434,
+          "median": 18.561,
+          "max": 20.412
+        },
+        "p95Ms": {
+          "min": 31.922,
+          "median": 41.682,
+          "max": 46.306
+        },
+        "p99Ms": {
+          "min": 45.892,
+          "median": 54.639,
+          "max": 56.367
+        },
+        "rps": {
+          "min": 213.121,
+          "median": 243.758,
+          "max": 247.447
+        }
+      },
+      {
+        "name": "read1",
+        "users": 10,
+        "requestKind": "read",
+        "repeats": 3,
+        "requests": 2400,
+        "p50Ms": {
+          "min": 34.364,
+          "median": 35.535,
+          "max": 35.556
+        },
+        "p95Ms": {
+          "min": 56.551,
+          "median": 59.672,
+          "max": 66.646
+        },
+        "p99Ms": {
+          "min": 67.477,
+          "median": 71.926,
+          "max": 87.789
+        },
+        "rps": {
+          "min": 251.888,
+          "median": 264.141,
+          "max": 268.911
+        }
+      },
+      {
+        "name": "read1",
+        "users": 30,
+        "requestKind": "read",
+        "repeats": 3,
+        "requests": 7200,
+        "p50Ms": {
+          "min": 89.644,
+          "median": 93.485,
+          "max": 97.283
+        },
+        "p95Ms": {
+          "min": 169.528,
+          "median": 181.807,
+          "max": 192.332
+        },
+        "p99Ms": {
+          "min": 221.246,
+          "median": 229.48,
+          "max": 239.373
+        },
+        "rps": {
+          "min": 280.159,
+          "median": 290.416,
+          "max": 306.399
+        }
+      },
+      {
+        "name": "read7",
+        "users": 1,
+        "requestKind": "read",
+        "repeats": 3,
+        "requests": 240,
+        "p50Ms": {
+          "min": 9.887,
+          "median": 9.912,
+          "max": 12.763
+        },
+        "p95Ms": {
+          "min": 12.121,
+          "median": 12.203,
+          "max": 16.879
+        },
+        "p99Ms": {
+          "min": 21.477,
+          "median": 25.616,
+          "max": 26.089
+        },
+        "rps": {
+          "min": 73.846,
+          "median": 93.363,
+          "max": 93.736
+        }
+      },
+      {
+        "name": "read7",
+        "users": 5,
+        "requestKind": "read",
+        "repeats": 3,
+        "requests": 1200,
+        "p50Ms": {
+          "min": 25.884,
+          "median": 27.001,
+          "max": 27.633
+        },
+        "p95Ms": {
+          "min": 32.328,
+          "median": 32.596,
+          "max": 37.72
+        },
+        "p99Ms": {
+          "min": 33.676,
+          "median": 34.534,
+          "max": 47.462
+        },
+        "rps": {
+          "min": 171.296,
+          "median": 177.834,
+          "max": 183.732
+        }
+      },
+      {
+        "name": "read7",
+        "users": 10,
+        "requestKind": "read",
+        "repeats": 3,
+        "requests": 2400,
+        "p50Ms": {
+          "min": 51.578,
+          "median": 52.004,
+          "max": 52.418
+        },
+        "p95Ms": {
+          "min": 79.308,
+          "median": 81.057,
+          "max": 81.373
+        },
+        "p99Ms": {
+          "min": 89.482,
+          "median": 93.257,
+          "max": 99.42
+        },
+        "rps": {
+          "min": 181.832,
+          "median": 182.273,
+          "max": 182.369
+        }
+      },
+      {
+        "name": "read7",
+        "users": 30,
+        "requestKind": "read",
+        "repeats": 3,
+        "requests": 7200,
+        "p50Ms": {
+          "min": 143.715,
+          "median": 147.916,
+          "max": 148.895
+        },
+        "p95Ms": {
+          "min": 284.225,
+          "median": 290.871,
+          "max": 300.607
+        },
+        "p99Ms": {
+          "min": 373.731,
+          "median": 375.021,
+          "max": 404.838
+        },
+        "rps": {
+          "min": 181.28,
+          "median": 182.59,
+          "max": 187.296
+        }
+      },
+      {
+        "name": "read31",
+        "users": 1,
+        "requestKind": "read",
+        "repeats": 3,
+        "requests": 240,
+        "p50Ms": {
+          "min": 20.349,
+          "median": 21.797,
+          "max": 22.845
+        },
+        "p95Ms": {
+          "min": 24.804,
+          "median": 31.102,
+          "max": 32.946
+        },
+        "p99Ms": {
+          "min": 34.503,
+          "median": 40.529,
+          "max": 43.733
+        },
+        "rps": {
+          "min": 39.773,
+          "median": 40.439,
+          "max": 45.405
+        }
+      },
+      {
+        "name": "read31",
+        "users": 5,
+        "requestKind": "read",
+        "repeats": 3,
+        "requests": 1200,
+        "p50Ms": {
+          "min": 62.671,
+          "median": 62.746,
+          "max": 68.77
+        },
+        "p95Ms": {
+          "min": 77.379,
+          "median": 77.946,
+          "max": 86.537
+        },
+        "p99Ms": {
+          "min": 89.009,
+          "median": 105.566,
+          "max": 140.354
+        },
+        "rps": {
+          "min": 68.832,
+          "median": 75.744,
+          "max": 76.694
+        }
+      },
+      {
+        "name": "read31",
+        "users": 10,
+        "requestKind": "read",
+        "repeats": 3,
+        "requests": 2400,
+        "p50Ms": {
+          "min": 130.793,
+          "median": 131.693,
+          "max": 138.542
+        },
+        "p95Ms": {
+          "min": 203.604,
+          "median": 208.861,
+          "max": 219.544
+        },
+        "p99Ms": {
+          "min": 234.818,
+          "median": 248.274,
+          "max": 262.924
+        },
+        "rps": {
+          "min": 67.879,
+          "median": 71.266,
+          "max": 72.338
+        }
+      },
+      {
+        "name": "read31",
+        "users": 30,
+        "requestKind": "read",
+        "repeats": 3,
+        "requests": 7200,
+        "p50Ms": {
+          "min": 377.392,
+          "median": 378.036,
+          "max": 379.327
+        },
+        "p95Ms": {
+          "min": 786.548,
+          "median": 787.969,
+          "max": 797.029
+        },
+        "p99Ms": {
+          "min": 1015.583,
+          "median": 1044.54,
+          "max": 1054.555
+        },
+        "rps": {
+          "min": 69.2,
+          "median": 69.817,
+          "max": 70.352
+        }
+      },
+      {
+        "name": "personal",
+        "users": 1,
+        "requestKind": "personal",
+        "repeats": 3,
+        "requests": 351,
+        "p50Ms": {
+          "min": 10.441,
+          "median": 10.69,
+          "max": 11.712
+        },
+        "p95Ms": {
+          "min": 13.291,
+          "median": 13.996,
+          "max": 16.905
+        },
+        "p99Ms": {
+          "min": 18.025,
+          "median": 20.154,
+          "max": 22.327
+        },
+        "rps": {
+          "min": 80.193,
+          "median": 88.171,
+          "max": 91.795
+        }
+      },
+      {
+        "name": "personal",
+        "users": 5,
+        "requestKind": "personal",
+        "repeats": 3,
+        "requests": 351,
+        "p50Ms": {
+          "min": 28.433,
+          "median": 28.632,
+          "max": 30.317
+        },
+        "p95Ms": {
+          "min": 35.06,
+          "median": 37.947,
+          "max": 40.97
+        },
+        "p99Ms": {
+          "min": 38.451,
+          "median": 38.977,
+          "max": 53.652
+        },
+        "rps": {
+          "min": 157.193,
+          "median": 171.332,
+          "max": 172.427
+        }
+      },
+      {
+        "name": "personal",
+        "users": 10,
+        "requestKind": "personal",
+        "repeats": 3,
+        "requests": 351,
+        "p50Ms": {
+          "min": 52.494,
+          "median": 55.315,
+          "max": 67.124
+        },
+        "p95Ms": {
+          "min": 71.391,
+          "median": 83.11,
+          "max": 101.154
+        },
+        "p99Ms": {
+          "min": 83.323,
+          "median": 89.177,
+          "max": 107.79
+        },
+        "rps": {
+          "min": 137.829,
+          "median": 163.484,
+          "max": 172.619
+        }
+      },
+      {
+        "name": "personal",
+        "users": 30,
+        "requestKind": "personal",
+        "repeats": 3,
+        "requests": 351,
+        "p50Ms": {
+          "min": 135.959,
+          "median": 139.139,
+          "max": 139.655
+        },
+        "p95Ms": {
+          "min": 225.56,
+          "median": 225.862,
+          "max": 252.909
+        },
+        "p99Ms": {
+          "min": 267.695,
+          "median": 290.955,
+          "max": 311.837
+        },
+        "rps": {
+          "min": 175.374,
+          "median": 186.647,
+          "max": 186.977
+        }
+      },
+      {
+        "name": "team",
+        "users": 1,
+        "requestKind": "team",
+        "repeats": 3,
+        "requests": 351,
+        "p50Ms": {
+          "min": 10.841,
+          "median": 11.297,
+          "max": 11.372
+        },
+        "p95Ms": {
+          "min": 12.234,
+          "median": 13.052,
+          "max": 16.035
+        },
+        "p99Ms": {
+          "min": 13.996,
+          "median": 16.284,
+          "max": 19.194
+        },
+        "rps": {
+          "min": 82.757,
+          "median": 85.937,
+          "max": 90.249
+        }
+      },
+      {
+        "name": "team",
+        "users": 5,
+        "requestKind": "team",
+        "repeats": 3,
+        "requests": 351,
+        "p50Ms": {
+          "min": 30.975,
+          "median": 31.996,
+          "max": 35.759
+        },
+        "p95Ms": {
+          "min": 33.804,
+          "median": 35.634,
+          "max": 45.429
+        },
+        "p99Ms": {
+          "min": 34.761,
+          "median": 38.956,
+          "max": 69.444
+        },
+        "rps": {
+          "min": 132.423,
+          "median": 152.087,
+          "max": 158.409
+        }
+      },
+      {
+        "name": "team",
+        "users": 10,
+        "requestKind": "team",
+        "repeats": 3,
+        "requests": 351,
+        "p50Ms": {
+          "min": 59.741,
+          "median": 63.56,
+          "max": 68.907
+        },
+        "p95Ms": {
+          "min": 86.635,
+          "median": 98.422,
+          "max": 103.355
+        },
+        "p99Ms": {
+          "min": 90.86,
+          "median": 110.921,
+          "max": 112.5
+        },
+        "rps": {
+          "min": 136.897,
+          "median": 143.706,
+          "max": 154.216
+        }
+      },
+      {
+        "name": "team",
+        "users": 30,
+        "requestKind": "team",
+        "repeats": 3,
+        "requests": 351,
+        "p50Ms": {
+          "min": 166.606,
+          "median": 171.662,
+          "max": 190.838
+        },
+        "p95Ms": {
+          "min": 268.837,
+          "median": 320.626,
+          "max": 349.274
+        },
+        "p99Ms": {
+          "min": 357.799,
+          "median": 386.174,
+          "max": 420.641
+        },
+        "rps": {
+          "min": 134.469,
+          "median": 138.902,
+          "max": 156.266
+        }
+      },
+      {
+        "name": "same-asset",
+        "users": 5,
+        "requestKind": "conflict",
+        "repeats": 3,
+        "requests": 105,
+        "p50Ms": {
+          "min": 13.704,
+          "median": 14.638,
+          "max": 21.888
+        },
+        "p95Ms": {
+          "min": 25.656,
+          "median": 27.004,
+          "max": 48.393
+        },
+        "p99Ms": {
+          "min": 27.121,
+          "median": 27.571,
+          "max": 53.874
+        },
+        "rps": {
+          "min": 188.451,
+          "median": 298.575,
+          "max": 301.51
+        }
+      },
+      {
+        "name": "same-asset",
+        "users": 10,
+        "requestKind": "conflict",
+        "repeats": 3,
+        "requests": 210,
+        "p50Ms": {
+          "min": 26.636,
+          "median": 27.412,
+          "max": 31.768
+        },
+        "p95Ms": {
+          "min": 43.353,
+          "median": 44.967,
+          "max": 49.613
+        },
+        "p99Ms": {
+          "min": 47.647,
+          "median": 58.108,
+          "max": 59.262
+        },
+        "rps": {
+          "min": 291.346,
+          "median": 328.342,
+          "max": 339.054
+        }
+      },
+      {
+        "name": "mixed-conflict",
+        "users": 5,
+        "requestKind": "conflict",
+        "repeats": 3,
+        "requests": 105,
+        "p50Ms": {
+          "min": 12.856,
+          "median": 13.476,
+          "max": 13.582
+        },
+        "p95Ms": {
+          "min": 22.614,
+          "median": 25.256,
+          "max": 28.564
+        },
+        "p99Ms": {
+          "min": 24.424,
+          "median": 26.888,
+          "max": 30.87
+        },
+        "rps": {
+          "min": 311.457,
+          "median": 322.304,
+          "max": 344.886
+        }
+      },
+      {
+        "name": "mixed-conflict",
+        "users": 10,
+        "requestKind": "conflict",
+        "repeats": 3,
+        "requests": 210,
+        "p50Ms": {
+          "min": 27.904,
+          "median": 28.987,
+          "max": 29.152
+        },
+        "p95Ms": {
+          "min": 41.62,
+          "median": 45.647,
+          "max": 47.481
+        },
+        "p99Ms": {
+          "min": 47.634,
+          "median": 49.318,
+          "max": 54.546
+        },
+        "rps": {
+          "min": 302.753,
+          "median": 326.148,
+          "max": 329.242
+        }
+      },
+      {
+        "name": "distinct",
+        "users": 5,
+        "requestKind": "replay",
+        "repeats": 3,
+        "requests": 120,
+        "p50Ms": {
+          "min": 20.201,
+          "median": 20.835,
+          "max": 22.512
+        },
+        "p95Ms": {
+          "min": 25.586,
+          "median": 26.167,
+          "max": 28.408
+        },
+        "p99Ms": {
+          "min": 25.586,
+          "median": 26.167,
+          "max": 28.408
+        },
+        "rps": {
+          "min": 169.291,
+          "median": 177.842,
+          "max": 184.538
+        }
+      },
+      {
+        "name": "distinct",
+        "users": 10,
+        "requestKind": "replay",
+        "repeats": 3,
+        "requests": 240,
+        "p50Ms": {
+          "min": 36.376,
+          "median": 36.788,
+          "max": 42.027
+        },
+        "p95Ms": {
+          "min": 51.194,
+          "median": 57.683,
+          "max": 59.739
+        },
+        "p99Ms": {
+          "min": 51.194,
+          "median": 57.683,
+          "max": 59.739
+        },
+        "rps": {
+          "min": 189.816,
+          "median": 193.716,
+          "max": 194.309
+        }
+      },
+      {
+        "name": "mixed",
+        "users": 1,
+        "requestKind": "read",
+        "repeats": 3,
+        "requests": 450,
+        "p50Ms": {
+          "min": 9.42,
+          "median": 9.49,
+          "max": 9.601
+        },
+        "p95Ms": {
+          "min": 11.139,
+          "median": 11.909,
+          "max": 15.08
+        },
+        "p99Ms": {
+          "min": 12.285,
+          "median": 12.453,
+          "max": 20.952
+        },
+        "rps": {
+          "min": 93.29,
+          "median": 96.644,
+          "max": 102.214
+        }
+      },
+      {
+        "name": "mixed",
+        "users": 5,
+        "requestKind": "read",
+        "repeats": 3,
+        "requests": 450,
+        "p50Ms": {
+          "min": 20.256,
+          "median": 20.779,
+          "max": 21.24
+        },
+        "p95Ms": {
+          "min": 25.957,
+          "median": 26.367,
+          "max": 28.317
+        },
+        "p99Ms": {
+          "min": 31.243,
+          "median": 34.166,
+          "max": 38.34
+        },
+        "rps": {
+          "min": 222.354,
+          "median": 227.164,
+          "max": 231.58
+        }
+      },
+      {
+        "name": "mixed",
+        "users": 10,
+        "requestKind": "read",
+        "repeats": 3,
+        "requests": 450,
+        "p50Ms": {
+          "min": 38.166,
+          "median": 38.546,
+          "max": 39.787
+        },
+        "p95Ms": {
+          "min": 54.982,
+          "median": 63.152,
+          "max": 64.617
+        },
+        "p99Ms": {
+          "min": 65.839,
+          "median": 70.137,
+          "max": 81.147
+        },
+        "rps": {
+          "min": 223.111,
+          "median": 225.096,
+          "max": 228.216
+        }
+      },
+      {
+        "name": "mixed",
+        "users": 30,
+        "requestKind": "read",
+        "repeats": 3,
+        "requests": 450,
+        "p50Ms": {
+          "min": 103.398,
+          "median": 105.465,
+          "max": 112.684
+        },
+        "p95Ms": {
+          "min": 195.041,
+          "median": 198.32,
+          "max": 205.678
+        },
+        "p99Ms": {
+          "min": 229.582,
+          "median": 240.329,
+          "max": 268.99
+        },
+        "rps": {
+          "min": 224.412,
+          "median": 228.258,
+          "max": 231.518
+        }
+      }
+    ]
+  },
+  {
+    "id": "2026-12-03T08-31-10.522Z-5506f4b70d8e",
+    "arm": "B",
+    "mode": "full",
+    "cases": [
+      {
+        "name": "read1",
+        "users": 1,
+        "requestKind": "read",
+        "repeats": 3,
+        "requests": 240,
+        "p50Ms": {
+          "min": 9.954,
+          "median": 13.879,
+          "max": 14.684
+        },
+        "p95Ms": {
+          "min": 12.975,
+          "median": 17.448,
+          "max": 20.115
+        },
+        "p99Ms": {
+          "min": 17.784,
+          "median": 23.033,
+          "max": 39.281
+        },
+        "rps": {
+          "min": 66.108,
+          "median": 70.079,
+          "max": 95.271
+        }
+      },
+      {
+        "name": "read1",
+        "users": 5,
+        "requestKind": "read",
+        "repeats": 3,
+        "requests": 1200,
+        "p50Ms": {
+          "min": 11.804,
+          "median": 12.081,
+          "max": 13.295
+        },
+        "p95Ms": {
+          "min": 46.557,
+          "median": 52.942,
+          "max": 59.274
+        },
+        "p99Ms": {
+          "min": 51.167,
+          "median": 59.796,
+          "max": 70.259
+        },
+        "rps": {
+          "min": 230.423,
+          "median": 263.367,
+          "max": 298.038
+        }
+      },
+      {
+        "name": "read1",
+        "users": 10,
+        "requestKind": "read",
+        "repeats": 3,
+        "requests": 2400,
+        "p50Ms": {
+          "min": 22.128,
+          "median": 22.872,
+          "max": 23.617
+        },
+        "p95Ms": {
+          "min": 60.164,
+          "median": 67.432,
+          "max": 74.767
+        },
+        "p99Ms": {
+          "min": 71.805,
+          "median": 73.211,
+          "max": 80.435
+        },
+        "rps": {
+          "min": 286.103,
+          "median": 314.286,
+          "max": 343.016
+        }
+      },
+      {
+        "name": "read1",
+        "users": 30,
+        "requestKind": "read",
+        "repeats": 3,
+        "requests": 7200,
+        "p50Ms": {
+          "min": 73.737,
+          "median": 84.915,
+          "max": 91.741
+        },
+        "p95Ms": {
+          "min": 147.86,
+          "median": 175.494,
+          "max": 192.378
+        },
+        "p99Ms": {
+          "min": 190.493,
+          "median": 210.449,
+          "max": 252.643
+        },
+        "rps": {
+          "min": 294.6,
+          "median": 327.522,
+          "max": 374.739
+        }
+      },
+      {
+        "name": "read7",
+        "users": 1,
+        "requestKind": "read",
+        "repeats": 3,
+        "requests": 240,
+        "p50Ms": {
+          "min": 9.757,
+          "median": 9.894,
+          "max": 13.247
+        },
+        "p95Ms": {
+          "min": 12.968,
+          "median": 12.985,
+          "max": 16.147
+        },
+        "p99Ms": {
+          "min": 15.97,
+          "median": 35.261,
+          "max": 39.96
+        },
+        "rps": {
+          "min": 70.247,
+          "median": 92.094,
+          "max": 94.092
+        }
+      },
+      {
+        "name": "read7",
+        "users": 5,
+        "requestKind": "read",
+        "repeats": 3,
+        "requests": 1200,
+        "p50Ms": {
+          "min": 12.672,
+          "median": 12.867,
+          "max": 12.947
+        },
+        "p95Ms": {
+          "min": 23.999,
+          "median": 27.08,
+          "max": 33.729
+        },
+        "p99Ms": {
+          "min": 33.181,
+          "median": 48.105,
+          "max": 53.748
+        },
+        "rps": {
+          "min": 305.556,
+          "median": 322.987,
+          "max": 330.985
+        }
+      },
+      {
+        "name": "read7",
+        "users": 10,
+        "requestKind": "read",
+        "repeats": 3,
+        "requests": 2400,
+        "p50Ms": {
+          "min": 23.236,
+          "median": 23.882,
+          "max": 25.899
+        },
+        "p95Ms": {
+          "min": 54.679,
+          "median": 61.467,
+          "max": 75.106
+        },
+        "p99Ms": {
+          "min": 61.372,
+          "median": 74.692,
+          "max": 85.944
+        },
+        "rps": {
+          "min": 282.042,
+          "median": 310.573,
+          "max": 329.502
+        }
+      },
+      {
+        "name": "read7",
+        "users": 30,
+        "requestKind": "read",
+        "repeats": 3,
+        "requests": 7200,
+        "p50Ms": {
+          "min": 89.07,
+          "median": 92.701,
+          "max": 99.014
+        },
+        "p95Ms": {
+          "min": 195.278,
+          "median": 195.814,
+          "max": 197.572
+        },
+        "p99Ms": {
+          "min": 256.795,
+          "median": 263.98,
+          "max": 264.784
+        },
+        "rps": {
+          "min": 276.289,
+          "median": 290.683,
+          "max": 302.685
+        }
+      },
+      {
+        "name": "read31",
+        "users": 1,
+        "requestKind": "read",
+        "repeats": 3,
+        "requests": 240,
+        "p50Ms": {
+          "min": 10.694,
+          "median": 10.708,
+          "max": 12.303
+        },
+        "p95Ms": {
+          "min": 13.486,
+          "median": 14.272,
+          "max": 17.773
+        },
+        "p99Ms": {
+          "min": 19.494,
+          "median": 22.417,
+          "max": 144.672
+        },
+        "rps": {
+          "min": 61.317,
+          "median": 80.447,
+          "max": 81.226
+        }
+      },
+      {
+        "name": "read31",
+        "users": 5,
+        "requestKind": "read",
+        "repeats": 3,
+        "requests": 1200,
+        "p50Ms": {
+          "min": 18.515,
+          "median": 19.629,
+          "max": 21.05
+        },
+        "p95Ms": {
+          "min": 31.74,
+          "median": 34.959,
+          "max": 43.801
+        },
+        "p99Ms": {
+          "min": 40.702,
+          "median": 46.055,
+          "max": 180.978
+        },
+        "rps": {
+          "min": 181.262,
+          "median": 215.541,
+          "max": 229.227
+        }
+      },
+      {
+        "name": "read31",
+        "users": 10,
+        "requestKind": "read",
+        "repeats": 3,
+        "requests": 2400,
+        "p50Ms": {
+          "min": 49.136,
+          "median": 51.664,
+          "max": 65.394
+        },
+        "p95Ms": {
+          "min": 80.763,
+          "median": 82.225,
+          "max": 97.478
+        },
+        "p99Ms": {
+          "min": 92.207,
+          "median": 169.839,
+          "max": 178.94
+        },
+        "rps": {
+          "min": 160.472,
+          "median": 186.36,
+          "max": 194.0
+        }
+      },
+      {
+        "name": "read31",
+        "users": 30,
+        "requestKind": "read",
+        "repeats": 3,
+        "requests": 7200,
+        "p50Ms": {
+          "min": 147.525,
+          "median": 148.8,
+          "max": 153.115
+        },
+        "p95Ms": {
+          "min": 276.351,
+          "median": 283.72,
+          "max": 286.842
+        },
+        "p99Ms": {
+          "min": 344.549,
+          "median": 361.19,
+          "max": 364.051
+        },
+        "rps": {
+          "min": 181.571,
+          "median": 185.748,
+          "max": 187.882
+        }
+      },
+      {
+        "name": "personal",
+        "users": 1,
+        "requestKind": "personal",
+        "repeats": 3,
+        "requests": 351,
+        "p50Ms": {
+          "min": 10.846,
+          "median": 11.887,
+          "max": 15.371
+        },
+        "p95Ms": {
+          "min": 13.617,
+          "median": 17.01,
+          "max": 23.827
+        },
+        "p99Ms": {
+          "min": 15.987,
+          "median": 18.272,
+          "max": 27.385
+        },
+        "rps": {
+          "min": 62.869,
+          "median": 78.431,
+          "max": 88.177
+        }
+      },
+      {
+        "name": "personal",
+        "users": 5,
+        "requestKind": "personal",
+        "repeats": 3,
+        "requests": 351,
+        "p50Ms": {
+          "min": 29.969,
+          "median": 30.607,
+          "max": 37.218
+        },
+        "p95Ms": {
+          "min": 43.203,
+          "median": 44.85,
+          "max": 49.528
+        },
+        "p99Ms": {
+          "min": 44.337,
+          "median": 51.383,
+          "max": 52.39
+        },
+        "rps": {
+          "min": 139.688,
+          "median": 157.247,
+          "max": 161.039
+        }
+      },
+      {
+        "name": "personal",
+        "users": 10,
+        "requestKind": "personal",
+        "repeats": 3,
+        "requests": 351,
+        "p50Ms": {
+          "min": 53.298,
+          "median": 54.303,
+          "max": 57.218
+        },
+        "p95Ms": {
+          "min": 74.973,
+          "median": 79.092,
+          "max": 85.032
+        },
+        "p99Ms": {
+          "min": 80.938,
+          "median": 85.131,
+          "max": 100.964
+        },
+        "rps": {
+          "min": 162.352,
+          "median": 172.865,
+          "max": 173.872
+        }
+      },
+      {
+        "name": "personal",
+        "users": 30,
+        "requestKind": "personal",
+        "repeats": 3,
+        "requests": 351,
+        "p50Ms": {
+          "min": 135.591,
+          "median": 146.628,
+          "max": 169.259
+        },
+        "p95Ms": {
+          "min": 240.587,
+          "median": 251.439,
+          "max": 304.552
+        },
+        "p99Ms": {
+          "min": 307.581,
+          "median": 316.488,
+          "max": 347.001
+        },
+        "rps": {
+          "min": 150.782,
+          "median": 173.227,
+          "max": 174.956
+        }
+      },
+      {
+        "name": "team",
+        "users": 1,
+        "requestKind": "team",
+        "repeats": 3,
+        "requests": 351,
+        "p50Ms": {
+          "min": 11.64,
+          "median": 11.766,
+          "max": 12.466
+        },
+        "p95Ms": {
+          "min": 14.49,
+          "median": 15.67,
+          "max": 16.208
+        },
+        "p99Ms": {
+          "min": 15.576,
+          "median": 19.203,
+          "max": 20.734
+        },
+        "rps": {
+          "min": 77.385,
+          "median": 81.021,
+          "max": 82.561
+        }
+      },
+      {
+        "name": "team",
+        "users": 5,
+        "requestKind": "team",
+        "repeats": 3,
+        "requests": 351,
+        "p50Ms": {
+          "min": 31.017,
+          "median": 33.22,
+          "max": 33.879
+        },
+        "p95Ms": {
+          "min": 41.963,
+          "median": 42.917,
+          "max": 50.062
+        },
+        "p99Ms": {
+          "min": 46.025,
+          "median": 46.971,
+          "max": 54.626
+        },
+        "rps": {
+          "min": 136.294,
+          "median": 141.193,
+          "max": 149.927
+        }
+      },
+      {
+        "name": "team",
+        "users": 10,
+        "requestKind": "team",
+        "repeats": 3,
+        "requests": 351,
+        "p50Ms": {
+          "min": 61.969,
+          "median": 62.652,
+          "max": 70.228
+        },
+        "p95Ms": {
+          "min": 89.276,
+          "median": 93.949,
+          "max": 102.806
+        },
+        "p99Ms": {
+          "min": 103.147,
+          "median": 103.324,
+          "max": 110.151
+        },
+        "rps": {
+          "min": 131.218,
+          "median": 144.873,
+          "max": 149.793
+        }
+      },
+      {
+        "name": "team",
+        "users": 30,
+        "requestKind": "team",
+        "repeats": 3,
+        "requests": 351,
+        "p50Ms": {
+          "min": 170.808,
+          "median": 180.052,
+          "max": 189.632
+        },
+        "p95Ms": {
+          "min": 310.946,
+          "median": 316.362,
+          "max": 352.628
+        },
+        "p99Ms": {
+          "min": 358.541,
+          "median": 381.898,
+          "max": 406.466
+        },
+        "rps": {
+          "min": 129.08,
+          "median": 137.3,
+          "max": 142.11
+        }
+      },
+      {
+        "name": "same-asset",
+        "users": 5,
+        "requestKind": "conflict",
+        "repeats": 3,
+        "requests": 105,
+        "p50Ms": {
+          "min": 14.113,
+          "median": 16.312,
+          "max": 16.9
+        },
+        "p95Ms": {
+          "min": 24.979,
+          "median": 32.079,
+          "max": 47.123
+        },
+        "p99Ms": {
+          "min": 25.021,
+          "median": 34.116,
+          "max": 50.491
+        },
+        "rps": {
+          "min": 213.644,
+          "median": 258.88,
+          "max": 295.586
+        }
+      },
+      {
+        "name": "same-asset",
+        "users": 10,
+        "requestKind": "conflict",
+        "repeats": 3,
+        "requests": 210,
+        "p50Ms": {
+          "min": 27.357,
+          "median": 28.523,
+          "max": 29.274
+        },
+        "p95Ms": {
+          "min": 47.24,
+          "median": 49.545,
+          "max": 51.678
+        },
+        "p99Ms": {
+          "min": 51.673,
+          "median": 56.258,
+          "max": 62.77
+        },
+        "rps": {
+          "min": 290.2,
+          "median": 294.894,
+          "max": 300.24
+        }
+      },
+      {
+        "name": "mixed-conflict",
+        "users": 5,
+        "requestKind": "conflict",
+        "repeats": 3,
+        "requests": 105,
+        "p50Ms": {
+          "min": 12.756,
+          "median": 14.34,
+          "max": 15.368
+        },
+        "p95Ms": {
+          "min": 23.398,
+          "median": 24.118,
+          "max": 32.612
+        },
+        "p99Ms": {
+          "min": 25.831,
+          "median": 26.527,
+          "max": 32.97
+        },
+        "rps": {
+          "min": 253.879,
+          "median": 314.448,
+          "max": 331.147
+        }
+      },
+      {
+        "name": "mixed-conflict",
+        "users": 10,
+        "requestKind": "conflict",
+        "repeats": 3,
+        "requests": 210,
+        "p50Ms": {
+          "min": 27.407,
+          "median": 27.467,
+          "max": 27.484
+        },
+        "p95Ms": {
+          "min": 39.382,
+          "median": 51.538,
+          "max": 53.725
+        },
+        "p99Ms": {
+          "min": 43.52,
+          "median": 57.731,
+          "max": 66.084
+        },
+        "rps": {
+          "min": 320.702,
+          "median": 321.958,
+          "max": 332.357
+        }
+      },
+      {
+        "name": "distinct",
+        "users": 5,
+        "requestKind": "replay",
+        "repeats": 3,
+        "requests": 120,
+        "p50Ms": {
+          "min": 18.935,
+          "median": 20.088,
+          "max": 20.628
+        },
+        "p95Ms": {
+          "min": 24.626,
+          "median": 25.503,
+          "max": 27.443
+        },
+        "p99Ms": {
+          "min": 24.626,
+          "median": 25.503,
+          "max": 27.443
+        },
+        "rps": {
+          "min": 172.703,
+          "median": 176.158,
+          "max": 176.265
+        }
+      },
+      {
+        "name": "distinct",
+        "users": 10,
+        "requestKind": "replay",
+        "repeats": 3,
+        "requests": 240,
+        "p50Ms": {
+          "min": 35.577,
+          "median": 38.871,
+          "max": 40.48
+        },
+        "p95Ms": {
+          "min": 49.53,
+          "median": 62.647,
+          "max": 79.79
+        },
+        "p99Ms": {
+          "min": 49.53,
+          "median": 62.647,
+          "max": 79.79
+        },
+        "rps": {
+          "min": 172.09,
+          "median": 175.727,
+          "max": 177.339
+        }
+      },
+      {
+        "name": "mixed",
+        "users": 1,
+        "requestKind": "read",
+        "repeats": 3,
+        "requests": 450,
+        "p50Ms": {
+          "min": 8.045,
+          "median": 8.113,
+          "max": 9.887
+        },
+        "p95Ms": {
+          "min": 11.187,
+          "median": 12.303,
+          "max": 15.324
+        },
+        "p99Ms": {
+          "min": 13.074,
+          "median": 14.128,
+          "max": 20.038
+        },
+        "rps": {
+          "min": 87.069,
+          "median": 106.354,
+          "max": 111.993
+        }
+      },
+      {
+        "name": "mixed",
+        "users": 5,
+        "requestKind": "read",
+        "repeats": 3,
+        "requests": 450,
+        "p50Ms": {
+          "min": 12.04,
+          "median": 12.799,
+          "max": 12.992
+        },
+        "p95Ms": {
+          "min": 25.426,
+          "median": 27.903,
+          "max": 28.357
+        },
+        "p99Ms": {
+          "min": 28.057,
+          "median": 29.494,
+          "max": 33.569
+        },
+        "rps": {
+          "min": 289.478,
+          "median": 296.125,
+          "max": 301.451
+        }
+      },
+      {
+        "name": "mixed",
+        "users": 10,
+        "requestKind": "read",
+        "repeats": 3,
+        "requests": 450,
+        "p50Ms": {
+          "min": 23.274,
+          "median": 23.81,
+          "max": 28.751
+        },
+        "p95Ms": {
+          "min": 51.351,
+          "median": 52.272,
+          "max": 54.337
+        },
+        "p99Ms": {
+          "min": 57.446,
+          "median": 66.627,
+          "max": 71.924
+        },
+        "rps": {
+          "min": 286.285,
+          "median": 302.132,
+          "max": 313.44
+        }
+      },
+      {
+        "name": "mixed",
+        "users": 30,
+        "requestKind": "read",
+        "repeats": 3,
+        "requests": 450,
+        "p50Ms": {
+          "min": 70.745,
+          "median": 78.058,
+          "max": 86.869
+        },
+        "p95Ms": {
+          "min": 142.934,
+          "median": 152.086,
+          "max": 160.518
+        },
+        "p99Ms": {
+          "min": 174.187,
+          "median": 191.533,
+          "max": 225.346
+        },
+        "rps": {
+          "min": 283.019,
+          "median": 288.781,
+          "max": 316.849
+        }
+      }
+    ]
+  },
+  {
+    "id": "2026-12-03T08-37-03.516Z-41216fdaf1dc",
+    "arm": "B",
+    "mode": "full",
+    "cases": [
+      {
+        "name": "read1",
+        "users": 1,
+        "requestKind": "read",
+        "repeats": 3,
+        "requests": 240,
+        "p50Ms": {
+          "min": 10.914,
+          "median": 11.473,
+          "max": 11.721
+        },
+        "p95Ms": {
+          "min": 12.61,
+          "median": 16.673,
+          "max": 17.327
+        },
+        "p99Ms": {
+          "min": 19.976,
+          "median": 22.29,
+          "max": 35.664
+        },
+        "rps": {
+          "min": 78.424,
+          "median": 81.354,
+          "max": 87.689
+        }
+      },
+      {
+        "name": "read1",
+        "users": 5,
+        "requestKind": "read",
+        "repeats": 3,
+        "requests": 1200,
+        "p50Ms": {
+          "min": 12.346,
+          "median": 13.063,
+          "max": 13.906
+        },
+        "p95Ms": {
+          "min": 52.299,
+          "median": 52.451,
+          "max": 60.968
+        },
+        "p99Ms": {
+          "min": 55.953,
+          "median": 61.067,
+          "max": 70.553
+        },
+        "rps": {
+          "min": 206.531,
+          "median": 248.513,
+          "max": 262.185
+        }
+      },
+      {
+        "name": "read1",
+        "users": 10,
+        "requestKind": "read",
+        "repeats": 3,
+        "requests": 2400,
+        "p50Ms": {
+          "min": 22.497,
+          "median": 22.607,
+          "max": 22.949
+        },
+        "p95Ms": {
+          "min": 65.749,
+          "median": 70.277,
+          "max": 73.073
+        },
+        "p99Ms": {
+          "min": 74.183,
+          "median": 78.669,
+          "max": 79.127
+        },
+        "rps": {
+          "min": 290.976,
+          "median": 296.965,
+          "max": 326.596
+        }
+      },
+      {
+        "name": "read1",
+        "users": 30,
+        "requestKind": "read",
+        "repeats": 3,
+        "requests": 7200,
+        "p50Ms": {
+          "min": 73.135,
+          "median": 80.879,
+          "max": 86.103
+        },
+        "p95Ms": {
+          "min": 145.322,
+          "median": 163.811,
+          "max": 173.709
+        },
+        "p99Ms": {
+          "min": 189.432,
+          "median": 207.313,
+          "max": 210.671
+        },
+        "rps": {
+          "min": 326.491,
+          "median": 347.499,
+          "max": 378.853
+        }
+      },
+      {
+        "name": "read7",
+        "users": 1,
+        "requestKind": "read",
+        "repeats": 3,
+        "requests": 240,
+        "p50Ms": {
+          "min": 8.475,
+          "median": 8.828,
+          "max": 8.948
+        },
+        "p95Ms": {
+          "min": 11.246,
+          "median": 11.781,
+          "max": 11.999
+        },
+        "p99Ms": {
+          "min": 19.562,
+          "median": 19.963,
+          "max": 100.814
+        },
+        "rps": {
+          "min": 93.67,
+          "median": 103.352,
+          "max": 105.672
+        }
+      },
+      {
+        "name": "read7",
+        "users": 5,
+        "requestKind": "read",
+        "repeats": 3,
+        "requests": 1200,
+        "p50Ms": {
+          "min": 11.986,
+          "median": 12.118,
+          "max": 12.183
+        },
+        "p95Ms": {
+          "min": 20.751,
+          "median": 22.027,
+          "max": 22.304
+        },
+        "p99Ms": {
+          "min": 27.119,
+          "median": 27.334,
+          "max": 32.437
+        },
+        "rps": {
+          "min": 354.791,
+          "median": 363.945,
+          "max": 365.973
+        }
+      },
+      {
+        "name": "read7",
+        "users": 10,
+        "requestKind": "read",
+        "repeats": 3,
+        "requests": 2400,
+        "p50Ms": {
+          "min": 22.702,
+          "median": 23.053,
+          "max": 23.917
+        },
+        "p95Ms": {
+          "min": 55.068,
+          "median": 55.598,
+          "max": 64.726
+        },
+        "p99Ms": {
+          "min": 61.552,
+          "median": 62.98,
+          "max": 78.77
+        },
+        "rps": {
+          "min": 316.988,
+          "median": 334.821,
+          "max": 338.036
+        }
+      },
+      {
+        "name": "read7",
+        "users": 30,
+        "requestKind": "read",
+        "repeats": 3,
+        "requests": 7200,
+        "p50Ms": {
+          "min": 85.419,
+          "median": 86.317,
+          "max": 87.506
+        },
+        "p95Ms": {
+          "min": 178.131,
+          "median": 180.124,
+          "max": 198.336
+        },
+        "p99Ms": {
+          "min": 222.77,
+          "median": 238.342,
+          "max": 282.761
+        },
+        "rps": {
+          "min": 301.972,
+          "median": 319.014,
+          "max": 321.643
+        }
+      },
+      {
+        "name": "read31",
+        "users": 1,
+        "requestKind": "read",
+        "repeats": 3,
+        "requests": 240,
+        "p50Ms": {
+          "min": 10.385,
+          "median": 10.562,
+          "max": 10.772
+        },
+        "p95Ms": {
+          "min": 13.58,
+          "median": 13.664,
+          "max": 14.174
+        },
+        "p99Ms": {
+          "min": 19.497,
+          "median": 19.686,
+          "max": 22.149
+        },
+        "rps": {
+          "min": 81.711,
+          "median": 82.034,
+          "max": 83.256
+        }
+      },
+      {
+        "name": "read31",
+        "users": 5,
+        "requestKind": "read",
+        "repeats": 3,
+        "requests": 1200,
+        "p50Ms": {
+          "min": 17.938,
+          "median": 18.018,
+          "max": 18.77
+        },
+        "p95Ms": {
+          "min": 25.559,
+          "median": 29.782,
+          "max": 30.457
+        },
+        "p99Ms": {
+          "min": 28.923,
+          "median": 34.353,
+          "max": 35.853
+        },
+        "rps": {
+          "min": 230.997,
+          "median": 238.377,
+          "max": 242.185
+        }
+      },
+      {
+        "name": "read31",
+        "users": 10,
+        "requestKind": "read",
+        "repeats": 3,
+        "requests": 2400,
+        "p50Ms": {
+          "min": 42.746,
+          "median": 52.27,
+          "max": 64.557
+        },
+        "p95Ms": {
+          "min": 77.073,
+          "median": 78.661,
+          "max": 87.825
+        },
+        "p99Ms": {
+          "min": 84.589,
+          "median": 98.558,
+          "max": 98.747
+        },
+        "rps": {
+          "min": 168.161,
+          "median": 196.92,
+          "max": 200.787
+        }
+      },
+      {
+        "name": "read31",
+        "users": 30,
+        "requestKind": "read",
+        "repeats": 3,
+        "requests": 7200,
+        "p50Ms": {
+          "min": 153.163,
+          "median": 155.614,
+          "max": 161.263
+        },
+        "p95Ms": {
+          "min": 275.851,
+          "median": 282.638,
+          "max": 289.037
+        },
+        "p99Ms": {
+          "min": 334.99,
+          "median": 347.7,
+          "max": 365.072
+        },
+        "rps": {
+          "min": 178.698,
+          "median": 183.573,
+          "max": 185.408
+        }
+      },
+      {
+        "name": "personal",
+        "users": 1,
+        "requestKind": "personal",
+        "repeats": 3,
+        "requests": 351,
+        "p50Ms": {
+          "min": 10.49,
+          "median": 11.108,
+          "max": 12.867
+        },
+        "p95Ms": {
+          "min": 12.762,
+          "median": 13.388,
+          "max": 19.169
+        },
+        "p99Ms": {
+          "min": 16.007,
+          "median": 17.527,
+          "max": 20.77
+        },
+        "rps": {
+          "min": 73.165,
+          "median": 86.685,
+          "max": 92.088
+        }
+      },
+      {
+        "name": "personal",
+        "users": 5,
+        "requestKind": "personal",
+        "repeats": 3,
+        "requests": 351,
+        "p50Ms": {
+          "min": 29.698,
+          "median": 30.267,
+          "max": 31.692
+        },
+        "p95Ms": {
+          "min": 41.439,
+          "median": 42.965,
+          "max": 46.387
+        },
+        "p99Ms": {
+          "min": 51.208,
+          "median": 51.62,
+          "max": 52.038
+        },
+        "rps": {
+          "min": 155.168,
+          "median": 161.212,
+          "max": 164.859
+        }
+      },
+      {
+        "name": "personal",
+        "users": 10,
+        "requestKind": "personal",
+        "repeats": 3,
+        "requests": 351,
+        "p50Ms": {
+          "min": 55.649,
+          "median": 56.012,
+          "max": 62.056
+        },
+        "p95Ms": {
+          "min": 74.774,
+          "median": 79.224,
+          "max": 99.692
+        },
+        "p99Ms": {
+          "min": 85.728,
+          "median": 100.623,
+          "max": 130.363
+        },
+        "rps": {
+          "min": 148.831,
+          "median": 163.869,
+          "max": 171.574
+        }
+      },
+      {
+        "name": "personal",
+        "users": 30,
+        "requestKind": "personal",
+        "repeats": 3,
+        "requests": 351,
+        "p50Ms": {
+          "min": 141.24,
+          "median": 144.733,
+          "max": 148.335
+        },
+        "p95Ms": {
+          "min": 236.035,
+          "median": 242.999,
+          "max": 264.341
+        },
+        "p99Ms": {
+          "min": 262.105,
+          "median": 297.171,
+          "max": 312.923
+        },
+        "rps": {
+          "min": 164.84,
+          "median": 175.959,
+          "max": 176.523
+        }
+      },
+      {
+        "name": "team",
+        "users": 1,
+        "requestKind": "team",
+        "repeats": 3,
+        "requests": 351,
+        "p50Ms": {
+          "min": 11.44,
+          "median": 11.658,
+          "max": 11.849
+        },
+        "p95Ms": {
+          "min": 13.741,
+          "median": 14.458,
+          "max": 15.339
+        },
+        "p99Ms": {
+          "min": 18.552,
+          "median": 19.702,
+          "max": 20.711
+        },
+        "rps": {
+          "min": 81.41,
+          "median": 82.049,
+          "max": 84.247
+        }
+      },
+      {
+        "name": "team",
+        "users": 5,
+        "requestKind": "team",
+        "repeats": 3,
+        "requests": 351,
+        "p50Ms": {
+          "min": 33.82,
+          "median": 35.212,
+          "max": 40.143
+        },
+        "p95Ms": {
+          "min": 39.833,
+          "median": 44.13,
+          "max": 62.982
+        },
+        "p99Ms": {
+          "min": 46.369,
+          "median": 50.733,
+          "max": 70.642
+        },
+        "rps": {
+          "min": 113.468,
+          "median": 139.239,
+          "max": 141.187
+        }
+      },
+      {
+        "name": "team",
+        "users": 10,
+        "requestKind": "team",
+        "repeats": 3,
+        "requests": 351,
+        "p50Ms": {
+          "min": 65.07,
+          "median": 68.129,
+          "max": 72.903
+        },
+        "p95Ms": {
+          "min": 97.669,
+          "median": 105.47,
+          "max": 111.611
+        },
+        "p99Ms": {
+          "min": 103.368,
+          "median": 120.19,
+          "max": 121.108
+        },
+        "rps": {
+          "min": 124.369,
+          "median": 132.381,
+          "max": 142.011
+        }
+      },
+      {
+        "name": "team",
+        "users": 30,
+        "requestKind": "team",
+        "repeats": 3,
+        "requests": 351,
+        "p50Ms": {
+          "min": 163.996,
+          "median": 176.999,
+          "max": 187.199
+        },
+        "p95Ms": {
+          "min": 304.01,
+          "median": 309.918,
+          "max": 330.179
+        },
+        "p99Ms": {
+          "min": 350.6,
+          "median": 357.772,
+          "max": 388.206
+        },
+        "rps": {
+          "min": 137.759,
+          "median": 141.918,
+          "max": 143.262
+        }
+      },
+      {
+        "name": "same-asset",
+        "users": 5,
+        "requestKind": "conflict",
+        "repeats": 3,
+        "requests": 105,
+        "p50Ms": {
+          "min": 14.557,
+          "median": 16.627,
+          "max": 18.576
+        },
+        "p95Ms": {
+          "min": 23.464,
+          "median": 41.976,
+          "max": 45.527
+        },
+        "p99Ms": {
+          "min": 26.007,
+          "median": 44.017,
+          "max": 45.619
+        },
+        "rps": {
+          "min": 225.102,
+          "median": 225.366,
+          "max": 308.404
+        }
+      },
+      {
+        "name": "same-asset",
+        "users": 10,
+        "requestKind": "conflict",
+        "repeats": 3,
+        "requests": 210,
+        "p50Ms": {
+          "min": 25.835,
+          "median": 26.957,
+          "max": 30.181
+        },
+        "p95Ms": {
+          "min": 48.166,
+          "median": 50.882,
+          "max": 58.98
+        },
+        "p99Ms": {
+          "min": 52.441,
+          "median": 52.478,
+          "max": 72.136
+        },
+        "rps": {
+          "min": 296.391,
+          "median": 304.652,
+          "max": 325.528
+        }
+      },
+      {
+        "name": "mixed-conflict",
+        "users": 5,
+        "requestKind": "conflict",
+        "repeats": 3,
+        "requests": 105,
+        "p50Ms": {
+          "min": 13.643,
+          "median": 15.441,
+          "max": 15.989
+        },
+        "p95Ms": {
+          "min": 27.374,
+          "median": 49.078,
+          "max": 63.174
+        },
+        "p99Ms": {
+          "min": 29.711,
+          "median": 50.277,
+          "max": 64.522
+        },
+        "rps": {
+          "min": 220.043,
+          "median": 250.574,
+          "max": 283.513
+        }
+      },
+      {
+        "name": "mixed-conflict",
+        "users": 10,
+        "requestKind": "conflict",
+        "repeats": 3,
+        "requests": 210,
+        "p50Ms": {
+          "min": 24.721,
+          "median": 27.712,
+          "max": 32.929
+        },
+        "p95Ms": {
+          "min": 43.094,
+          "median": 51.137,
+          "max": 89.122
+        },
+        "p99Ms": {
+          "min": 52.618,
+          "median": 70.74,
+          "max": 105.217
+        },
+        "rps": {
+          "min": 230.485,
+          "median": 299.581,
+          "max": 369.188
+        }
+      },
+      {
+        "name": "distinct",
+        "users": 5,
+        "requestKind": "replay",
+        "repeats": 3,
+        "requests": 120,
+        "p50Ms": {
+          "min": 19.874,
+          "median": 20.627,
+          "max": 27.868
+        },
+        "p95Ms": {
+          "min": 25.344,
+          "median": 29.794,
+          "max": 32.844
+        },
+        "p99Ms": {
+          "min": 25.344,
+          "median": 29.794,
+          "max": 32.844
+        },
+        "rps": {
+          "min": 152.018,
+          "median": 158.117,
+          "max": 173.917
+        }
+      },
+      {
+        "name": "distinct",
+        "users": 10,
+        "requestKind": "replay",
+        "repeats": 3,
+        "requests": 240,
+        "p50Ms": {
+          "min": 33.206,
+          "median": 45.83,
+          "max": 60.297
+        },
+        "p95Ms": {
+          "min": 53.958,
+          "median": 78.67,
+          "max": 99.278
+        },
+        "p99Ms": {
+          "min": 53.958,
+          "median": 78.67,
+          "max": 99.278
+        },
+        "rps": {
+          "min": 147.252,
+          "median": 151.202,
+          "max": 176.091
+        }
+      },
+      {
+        "name": "mixed",
+        "users": 1,
+        "requestKind": "read",
+        "repeats": 3,
+        "requests": 450,
+        "p50Ms": {
+          "min": 7.16,
+          "median": 7.345,
+          "max": 7.539
+        },
+        "p95Ms": {
+          "min": 9.41,
+          "median": 9.629,
+          "max": 10.25
+        },
+        "p99Ms": {
+          "min": 11.421,
+          "median": 11.721,
+          "max": 12.991
+        },
+        "rps": {
+          "min": 118.173,
+          "median": 120.384,
+          "max": 120.881
+        }
+      },
+      {
+        "name": "mixed",
+        "users": 5,
+        "requestKind": "read",
+        "repeats": 3,
+        "requests": 450,
+        "p50Ms": {
+          "min": 12.608,
+          "median": 13.213,
+          "max": 13.3
+        },
+        "p95Ms": {
+          "min": 28.184,
+          "median": 32.297,
+          "max": 37.521
+        },
+        "p99Ms": {
+          "min": 29.435,
+          "median": 38.771,
+          "max": 53.092
+        },
+        "rps": {
+          "min": 261.223,
+          "median": 293.984,
+          "max": 300.965
+        }
+      },
+      {
+        "name": "mixed",
+        "users": 10,
+        "requestKind": "read",
+        "repeats": 3,
+        "requests": 450,
+        "p50Ms": {
+          "min": 24.243,
+          "median": 24.491,
+          "max": 30.232
+        },
+        "p95Ms": {
+          "min": 49.763,
+          "median": 53.096,
+          "max": 63.978
+        },
+        "p99Ms": {
+          "min": 62.045,
+          "median": 68.42,
+          "max": 71.686
+        },
+        "rps": {
+          "min": 242.223,
+          "median": 300.186,
+          "max": 316.602
+        }
+      },
+      {
+        "name": "mixed",
+        "users": 30,
+        "requestKind": "read",
+        "repeats": 3,
+        "requests": 450,
+        "p50Ms": {
+          "min": 67.752,
+          "median": 71.269,
+          "max": 83.934
+        },
+        "p95Ms": {
+          "min": 135.543,
+          "median": 149.951,
+          "max": 157.026
+        },
+        "p99Ms": {
+          "min": 164.669,
+          "median": 184.291,
+          "max": 221.887
+        },
+        "rps": {
+          "min": 278.325,
+          "median": 294.922,
+          "max": 337.31
+        }
+      }
+    ]
+  },
+  {
+    "id": "2026-12-03T08-42-48.514Z-021190dd2c56",
+    "arm": "A",
+    "mode": "full",
+    "cases": [
+      {
+        "name": "read1",
+        "users": 1,
+        "requestKind": "read",
+        "repeats": 3,
+        "requests": 240,
+        "p50Ms": {
+          "min": 10.214,
+          "median": 11.06,
+          "max": 11.25
+        },
+        "p95Ms": {
+          "min": 12.177,
+          "median": 13.257,
+          "max": 14.674
+        },
+        "p99Ms": {
+          "min": 16.946,
+          "median": 18.677,
+          "max": 19.482
+        },
+        "rps": {
+          "min": 84.357,
+          "median": 87.883,
+          "max": 93.883
+        }
+      },
+      {
+        "name": "read1",
+        "users": 5,
+        "requestKind": "read",
+        "repeats": 3,
+        "requests": 1200,
+        "p50Ms": {
+          "min": 17.032,
+          "median": 18.122,
+          "max": 20.353
+        },
+        "p95Ms": {
+          "min": 25.463,
+          "median": 40.748,
+          "max": 55.095
+        },
+        "p99Ms": {
+          "min": 42.869,
+          "median": 51.221,
+          "max": 64.567
+        },
+        "rps": {
+          "min": 185.366,
+          "median": 232.738,
+          "max": 271.418
+        }
+      },
+      {
+        "name": "read1",
+        "users": 10,
+        "requestKind": "read",
+        "repeats": 3,
+        "requests": 2400,
+        "p50Ms": {
+          "min": 33.225,
+          "median": 36.051,
+          "max": 37.355
+        },
+        "p95Ms": {
+          "min": 47.758,
+          "median": 62.314,
+          "max": 65.802
+        },
+        "p99Ms": {
+          "min": 53.941,
+          "median": 75.173,
+          "max": 78.088
+        },
+        "rps": {
+          "min": 244.231,
+          "median": 253.446,
+          "max": 289.549
+        }
+      },
+      {
+        "name": "read1",
+        "users": 30,
+        "requestKind": "read",
+        "repeats": 3,
+        "requests": 7200,
+        "p50Ms": {
+          "min": 91.126,
+          "median": 96.713,
+          "max": 98.227
+        },
+        "p95Ms": {
+          "min": 171.477,
+          "median": 180.132,
+          "max": 184.238
+        },
+        "p99Ms": {
+          "min": 210.355,
+          "median": 227.331,
+          "max": 228.633
+        },
+        "rps": {
+          "min": 280.115,
+          "median": 284.276,
+          "max": 298.056
+        }
+      },
+      {
+        "name": "read7",
+        "users": 1,
+        "requestKind": "read",
+        "repeats": 3,
+        "requests": 240,
+        "p50Ms": {
+          "min": 11.638,
+          "median": 11.803,
+          "max": 12.44
+        },
+        "p95Ms": {
+          "min": 15.583,
+          "median": 15.708,
+          "max": 17.324
+        },
+        "p99Ms": {
+          "min": 17.978,
+          "median": 26.367,
+          "max": 28.711
+        },
+        "rps": {
+          "min": 76.923,
+          "median": 77.174,
+          "max": 78.547
+        }
+      },
+      {
+        "name": "read7",
+        "users": 5,
+        "requestKind": "read",
+        "repeats": 3,
+        "requests": 1200,
+        "p50Ms": {
+          "min": 26.212,
+          "median": 26.512,
+          "max": 27.441
+        },
+        "p95Ms": {
+          "min": 32.961,
+          "median": 34.866,
+          "max": 40.833
+        },
+        "p99Ms": {
+          "min": 35.36,
+          "median": 38.707,
+          "max": 63.806
+        },
+        "rps": {
+          "min": 172.898,
+          "median": 176.508,
+          "max": 177.394
+        }
+      },
+      {
+        "name": "read7",
+        "users": 10,
+        "requestKind": "read",
+        "repeats": 3,
+        "requests": 2400,
+        "p50Ms": {
+          "min": 51.262,
+          "median": 53.671,
+          "max": 55.771
+        },
+        "p95Ms": {
+          "min": 77.588,
+          "median": 80.523,
+          "max": 87.369
+        },
+        "p99Ms": {
+          "min": 94.649,
+          "median": 103.53,
+          "max": 108.479
+        },
+        "rps": {
+          "min": 168.856,
+          "median": 176.028,
+          "max": 183.375
+        }
+      },
+      {
+        "name": "read7",
+        "users": 30,
+        "requestKind": "read",
+        "repeats": 3,
+        "requests": 7200,
+        "p50Ms": {
+          "min": 145.306,
+          "median": 147.044,
+          "max": 147.996
+        },
+        "p95Ms": {
+          "min": 293.158,
+          "median": 296.621,
+          "max": 298.668
+        },
+        "p99Ms": {
+          "min": 373.214,
+          "median": 377.184,
+          "max": 378.137
+        },
+        "rps": {
+          "min": 181.26,
+          "median": 183.858,
+          "max": 184.924
+        }
+      },
+      {
+        "name": "read31",
+        "users": 1,
+        "requestKind": "read",
+        "repeats": 3,
+        "requests": 240,
+        "p50Ms": {
+          "min": 20.974,
+          "median": 22.01,
+          "max": 22.263
+        },
+        "p95Ms": {
+          "min": 25.323,
+          "median": 27.339,
+          "max": 31.405
+        },
+        "p99Ms": {
+          "min": 31.847,
+          "median": 40.366,
+          "max": 56.305
+        },
+        "rps": {
+          "min": 40.832,
+          "median": 41.512,
+          "max": 44.335
+        }
+      },
+      {
+        "name": "read31",
+        "users": 5,
+        "requestKind": "read",
+        "repeats": 3,
+        "requests": 1200,
+        "p50Ms": {
+          "min": 64.611,
+          "median": 66.769,
+          "max": 67.269
+        },
+        "p95Ms": {
+          "min": 77.768,
+          "median": 81.587,
+          "max": 85.621
+        },
+        "p99Ms": {
+          "min": 84.204,
+          "median": 86.946,
+          "max": 108.146
+        },
+        "rps": {
+          "min": 72.271,
+          "median": 72.391,
+          "max": 74.647
+        }
+      },
+      {
+        "name": "read31",
+        "users": 10,
+        "requestKind": "read",
+        "repeats": 3,
+        "requests": 2400,
+        "p50Ms": {
+          "min": 131.395,
+          "median": 131.627,
+          "max": 135.716
+        },
+        "p95Ms": {
+          "min": 203.106,
+          "median": 214.323,
+          "max": 215.177
+        },
+        "p99Ms": {
+          "min": 253.126,
+          "median": 261.218,
+          "max": 275.809
+        },
+        "rps": {
+          "min": 69.025,
+          "median": 70.405,
+          "max": 71.463
+        }
+      },
+      {
+        "name": "read31",
+        "users": 30,
+        "requestKind": "read",
+        "repeats": 3,
+        "requests": 7200,
+        "p50Ms": {
+          "min": 382.47,
+          "median": 382.873,
+          "max": 391.981
+        },
+        "p95Ms": {
+          "min": 776.598,
+          "median": 805.675,
+          "max": 811.892
+        },
+        "p99Ms": {
+          "min": 1008.249,
+          "median": 1041.394,
+          "max": 1111.423
+        },
+        "rps": {
+          "min": 68.408,
+          "median": 68.733,
+          "max": 69.186
+        }
+      },
+      {
+        "name": "personal",
+        "users": 1,
+        "requestKind": "personal",
+        "repeats": 3,
+        "requests": 351,
+        "p50Ms": {
+          "min": 10.304,
+          "median": 10.926,
+          "max": 11.477
+        },
+        "p95Ms": {
+          "min": 12.914,
+          "median": 13.509,
+          "max": 17.16
+        },
+        "p99Ms": {
+          "min": 15.599,
+          "median": 16.419,
+          "max": 20.335
+        },
+        "rps": {
+          "min": 81.389,
+          "median": 87.875,
+          "max": 92.443
+        }
+      },
+      {
+        "name": "personal",
+        "users": 5,
+        "requestKind": "personal",
+        "repeats": 3,
+        "requests": 351,
+        "p50Ms": {
+          "min": 27.892,
+          "median": 28.023,
+          "max": 28.799
+        },
+        "p95Ms": {
+          "min": 35.541,
+          "median": 35.97,
+          "max": 42.895
+        },
+        "p99Ms": {
+          "min": 39.426,
+          "median": 44.331,
+          "max": 47.295
+        },
+        "rps": {
+          "min": 166.16,
+          "median": 173.821,
+          "max": 175.332
+        }
+      },
+      {
+        "name": "personal",
+        "users": 10,
+        "requestKind": "personal",
+        "repeats": 3,
+        "requests": 351,
+        "p50Ms": {
+          "min": 59.099,
+          "median": 59.69,
+          "max": 60.505
+        },
+        "p95Ms": {
+          "min": 95.917,
+          "median": 96.844,
+          "max": 98.937
+        },
+        "p99Ms": {
+          "min": 104.044,
+          "median": 111.78,
+          "max": 112.083
+        },
+        "rps": {
+          "min": 149.361,
+          "median": 151.273,
+          "max": 158.513
+        }
+      },
+      {
+        "name": "personal",
+        "users": 30,
+        "requestKind": "personal",
+        "repeats": 3,
+        "requests": 351,
+        "p50Ms": {
+          "min": 142.663,
+          "median": 153.024,
+          "max": 180.067
+        },
+        "p95Ms": {
+          "min": 247.327,
+          "median": 251.219,
+          "max": 286.973
+        },
+        "p99Ms": {
+          "min": 265.611,
+          "median": 290.694,
+          "max": 318.418
+        },
+        "rps": {
+          "min": 153.402,
+          "median": 169.531,
+          "max": 180.093
+        }
+      },
+      {
+        "name": "team",
+        "users": 1,
+        "requestKind": "team",
+        "repeats": 3,
+        "requests": 351,
+        "p50Ms": {
+          "min": 11.586,
+          "median": 11.763,
+          "max": 11.807
+        },
+        "p95Ms": {
+          "min": 14.606,
+          "median": 14.739,
+          "max": 20.356
+        },
+        "p99Ms": {
+          "min": 15.844,
+          "median": 16.332,
+          "max": 23.364
+        },
+        "rps": {
+          "min": 79.914,
+          "median": 82.355,
+          "max": 82.368
+        }
+      },
+      {
+        "name": "team",
+        "users": 5,
+        "requestKind": "team",
+        "repeats": 3,
+        "requests": 351,
+        "p50Ms": {
+          "min": 30.819,
+          "median": 36.37,
+          "max": 37.601
+        },
+        "p95Ms": {
+          "min": 33.864,
+          "median": 41.622,
+          "max": 50.307
+        },
+        "p99Ms": {
+          "min": 38.353,
+          "median": 47.408,
+          "max": 56.794
+        },
+        "rps": {
+          "min": 130.477,
+          "median": 137.028,
+          "max": 157.131
+        }
+      },
+      {
+        "name": "team",
+        "users": 10,
+        "requestKind": "team",
+        "repeats": 3,
+        "requests": 351,
+        "p50Ms": {
+          "min": 62.05,
+          "median": 64.521,
+          "max": 64.723
+        },
+        "p95Ms": {
+          "min": 89.289,
+          "median": 92.127,
+          "max": 92.216
+        },
+        "p99Ms": {
+          "min": 95.643,
+          "median": 107.17,
+          "max": 107.307
+        },
+        "rps": {
+          "min": 145.368,
+          "median": 149.769,
+          "max": 149.975
+        }
+      },
+      {
+        "name": "team",
+        "users": 30,
+        "requestKind": "team",
+        "repeats": 3,
+        "requests": 351,
+        "p50Ms": {
+          "min": 178.34,
+          "median": 183.958,
+          "max": 196.438
+        },
+        "p95Ms": {
+          "min": 292.459,
+          "median": 321.946,
+          "max": 390.036
+        },
+        "p99Ms": {
+          "min": 322.632,
+          "median": 413.772,
+          "max": 428.348
+        },
+        "rps": {
+          "min": 128.748,
+          "median": 136.227,
+          "max": 144.955
+        }
+      },
+      {
+        "name": "same-asset",
+        "users": 5,
+        "requestKind": "conflict",
+        "repeats": 3,
+        "requests": 105,
+        "p50Ms": {
+          "min": 14.542,
+          "median": 16.463,
+          "max": 16.901
+        },
+        "p95Ms": {
+          "min": 24.501,
+          "median": 33.481,
+          "max": 46.89
+        },
+        "p99Ms": {
+          "min": 26.472,
+          "median": 35.585,
+          "max": 47.206
+        },
+        "rps": {
+          "min": 202.347,
+          "median": 266.943,
+          "max": 306.685
+        }
+      },
+      {
+        "name": "same-asset",
+        "users": 10,
+        "requestKind": "conflict",
+        "repeats": 3,
+        "requests": 210,
+        "p50Ms": {
+          "min": 28.567,
+          "median": 30.149,
+          "max": 33.513
+        },
+        "p95Ms": {
+          "min": 43.664,
+          "median": 50.816,
+          "max": 65.848
+        },
+        "p99Ms": {
+          "min": 46.959,
+          "median": 53.942,
+          "max": 73.112
+        },
+        "rps": {
+          "min": 271.975,
+          "median": 289.782,
+          "max": 322.297
+        }
+      },
+      {
+        "name": "mixed-conflict",
+        "users": 5,
+        "requestKind": "conflict",
+        "repeats": 3,
+        "requests": 105,
+        "p50Ms": {
+          "min": 13.022,
+          "median": 15.51,
+          "max": 16.555
+        },
+        "p95Ms": {
+          "min": 24.154,
+          "median": 25.13,
+          "max": 32.776
+        },
+        "p99Ms": {
+          "min": 25.914,
+          "median": 27.789,
+          "max": 32.926
+        },
+        "rps": {
+          "min": 262.551,
+          "median": 265.958,
+          "max": 331.411
+        }
+      },
+      {
+        "name": "mixed-conflict",
+        "users": 10,
+        "requestKind": "conflict",
+        "repeats": 3,
+        "requests": 210,
+        "p50Ms": {
+          "min": 31.353,
+          "median": 32.677,
+          "max": 51.086
+        },
+        "p95Ms": {
+          "min": 52.325,
+          "median": 61.481,
+          "max": 69.33
+        },
+        "p99Ms": {
+          "min": 55.16,
+          "median": 72.702,
+          "max": 74.084
+        },
+        "rps": {
+          "min": 192.925,
+          "median": 269.066,
+          "max": 280.944
+        }
+      },
+      {
+        "name": "distinct",
+        "users": 5,
+        "requestKind": "replay",
+        "repeats": 3,
+        "requests": 120,
+        "p50Ms": {
+          "min": 18.282,
+          "median": 19.46,
+          "max": 25.559
+        },
+        "p95Ms": {
+          "min": 22.422,
+          "median": 24.598,
+          "max": 29.146
+        },
+        "p99Ms": {
+          "min": 22.422,
+          "median": 24.598,
+          "max": 29.146
+        },
+        "rps": {
+          "min": 108.276,
+          "median": 169.532,
+          "max": 189.631
+        }
+      },
+      {
+        "name": "distinct",
+        "users": 10,
+        "requestKind": "replay",
+        "repeats": 3,
+        "requests": 240,
+        "p50Ms": {
+          "min": 42.312,
+          "median": 45.483,
+          "max": 75.434
+        },
+        "p95Ms": {
+          "min": 58.453,
+          "median": 67.668,
+          "max": 120.564
+        },
+        "p99Ms": {
+          "min": 58.453,
+          "median": 67.668,
+          "max": 120.564
+        },
+        "rps": {
+          "min": 140.748,
+          "median": 159.877,
+          "max": 185.108
+        }
+      },
+      {
+        "name": "mixed",
+        "users": 1,
+        "requestKind": "read",
+        "repeats": 3,
+        "requests": 450,
+        "p50Ms": {
+          "min": 9.684,
+          "median": 9.862,
+          "max": 10.665
+        },
+        "p95Ms": {
+          "min": 11.544,
+          "median": 14.656,
+          "max": 16.523
+        },
+        "p99Ms": {
+          "min": 17.486,
+          "median": 20.177,
+          "max": 25.723
+        },
+        "rps": {
+          "min": 85.758,
+          "median": 94.009,
+          "max": 97.452
+        }
+      },
+      {
+        "name": "mixed",
+        "users": 5,
+        "requestKind": "read",
+        "repeats": 3,
+        "requests": 450,
+        "p50Ms": {
+          "min": 21.212,
+          "median": 21.53,
+          "max": 21.804
+        },
+        "p95Ms": {
+          "min": 26.34,
+          "median": 30.703,
+          "max": 36.67
+        },
+        "p99Ms": {
+          "min": 31.644,
+          "median": 41.303,
+          "max": 48.081
+        },
+        "rps": {
+          "min": 207.408,
+          "median": 215.788,
+          "max": 218.67
+        }
+      },
+      {
+        "name": "mixed",
+        "users": 10,
+        "requestKind": "read",
+        "repeats": 3,
+        "requests": 450,
+        "p50Ms": {
+          "min": 37.441,
+          "median": 38.914,
+          "max": 41.195
+        },
+        "p95Ms": {
+          "min": 57.286,
+          "median": 62.849,
+          "max": 65.004
+        },
+        "p99Ms": {
+          "min": 63.499,
+          "median": 79.161,
+          "max": 81.82
+        },
+        "rps": {
+          "min": 214.22,
+          "median": 229.302,
+          "max": 233.607
+        }
+      },
+      {
+        "name": "mixed",
+        "users": 30,
+        "requestKind": "read",
+        "repeats": 3,
+        "requests": 450,
+        "p50Ms": {
+          "min": 100.287,
+          "median": 105.241,
+          "max": 113.335
+        },
+        "p95Ms": {
+          "min": 178.187,
+          "median": 214.339,
+          "max": 227.728
+        },
+        "p99Ms": {
+          "min": 211.897,
+          "median": 248.733,
+          "max": 263.899
+        },
+        "rps": {
+          "min": 204.942,
+          "median": 213.671,
+          "max": 248.669
+        }
+      }
+    ]
+  },
+  {
+    "id": "2026-12-03T08-50-49.860Z-900e84ea63ed",
+    "arm": "A",
+    "mode": "opening",
+    "cases": [
+      {
+        "name": "opening",
+        "users": 1,
+        "requestKind": "read",
+        "repeats": 3,
+        "requests": 3,
+        "p50Ms": {
+          "min": 24.016,
+          "median": 25.247,
+          "max": 26.332
+        },
+        "p95Ms": {
+          "min": 24.016,
+          "median": 25.247,
+          "max": 26.332
+        },
+        "p99Ms": {
+          "min": 24.016,
+          "median": 25.247,
+          "max": 26.332
+        },
+        "rps": {
+          "min": 37.572,
+          "median": 39.255,
+          "max": 41.249
+        }
+      },
+      {
+        "name": "opening",
+        "users": 5,
+        "requestKind": "read",
+        "repeats": 3,
+        "requests": 15,
+        "p50Ms": {
+          "min": 47.242,
+          "median": 51.039,
+          "max": 58.122
+        },
+        "p95Ms": {
+          "min": 57.21,
+          "median": 62.416,
+          "max": 69.338
+        },
+        "p99Ms": {
+          "min": 57.21,
+          "median": 62.416,
+          "max": 69.338
+        },
+        "rps": {
+          "min": 71.573,
+          "median": 79.544,
+          "max": 86.337
+        }
+      },
+      {
+        "name": "opening",
+        "users": 10,
+        "requestKind": "read",
+        "repeats": 3,
+        "requests": 30,
+        "p50Ms": {
+          "min": 58.115,
+          "median": 64.499,
+          "max": 65.729
+        },
+        "p95Ms": {
+          "min": 70.713,
+          "median": 80.637,
+          "max": 85.437
+        },
+        "p99Ms": {
+          "min": 70.713,
+          "median": 80.637,
+          "max": 85.437
+        },
+        "rps": {
+          "min": 116.504,
+          "median": 123.11,
+          "max": 140.361
+        }
+      },
+      {
+        "name": "opening",
+        "users": 30,
+        "requestKind": "read",
+        "repeats": 3,
+        "requests": 90,
+        "p50Ms": {
+          "min": 168.766,
+          "median": 176.786,
+          "max": 212.361
+        },
+        "p95Ms": {
+          "min": 197.795,
+          "median": 206.089,
+          "max": 248.116
+        },
+        "p99Ms": {
+          "min": 202.524,
+          "median": 210.146,
+          "max": 251.857
+        },
+        "rps": {
+          "min": 118.418,
+          "median": 142.453,
+          "max": 147.381
+        }
+      }
+    ]
+  },
+  {
+    "id": "2026-12-03T08-51-51.573Z-3c45f67a2609",
+    "arm": "B",
+    "mode": "opening",
+    "cases": [
+      {
+        "name": "opening",
+        "users": 1,
+        "requestKind": "read",
+        "repeats": 3,
+        "requests": 3,
+        "p50Ms": {
+          "min": 20.46,
+          "median": 27.025,
+          "max": 35.894
+        },
+        "p95Ms": {
+          "min": 20.46,
+          "median": 27.025,
+          "max": 35.894
+        },
+        "p99Ms": {
+          "min": 20.46,
+          "median": 27.025,
+          "max": 35.894
+        },
+        "rps": {
+          "min": 27.651,
+          "median": 36.705,
+          "max": 48.193
+        }
+      },
+      {
+        "name": "opening",
+        "users": 5,
+        "requestKind": "read",
+        "repeats": 3,
+        "requests": 15,
+        "p50Ms": {
+          "min": 43.973,
+          "median": 48.742,
+          "max": 51.307
+        },
+        "p95Ms": {
+          "min": 44.373,
+          "median": 48.781,
+          "max": 51.593
+        },
+        "p99Ms": {
+          "min": 44.373,
+          "median": 48.781,
+          "max": 51.593
+        },
+        "rps": {
+          "min": 96.584,
+          "median": 101.697,
+          "max": 112.208
+        }
+      },
+      {
+        "name": "opening",
+        "users": 10,
+        "requestKind": "read",
+        "repeats": 3,
+        "requests": 30,
+        "p50Ms": {
+          "min": 44.55,
+          "median": 46.701,
+          "max": 64.86
+        },
+        "p95Ms": {
+          "min": 47.93,
+          "median": 49.55,
+          "max": 68.374
+        },
+        "p99Ms": {
+          "min": 47.93,
+          "median": 49.55,
+          "max": 68.374
+        },
+        "rps": {
+          "min": 145.396,
+          "median": 199.697,
+          "max": 206.351
+        }
+      },
+      {
+        "name": "opening",
+        "users": 30,
+        "requestKind": "read",
+        "repeats": 3,
+        "requests": 90,
+        "p50Ms": {
+          "min": 85.699,
+          "median": 143.631,
+          "max": 211.353
+        },
+        "p95Ms": {
+          "min": 98.228,
+          "median": 155.143,
+          "max": 220.487
+        },
+        "p99Ms": {
+          "min": 98.515,
+          "median": 155.689,
+          "max": 221.469
+        },
+        "rps": {
+          "min": 134.823,
+          "median": 191.599,
+          "max": 302.36
+        }
+      }
+    ]
+  },
+  {
+    "id": "2026-12-03T08-53-51.308Z-b0b74db159ed",
+    "arm": "B",
+    "mode": "opening",
+    "cases": [
+      {
+        "name": "opening",
+        "users": 30,
+        "requestKind": "read",
+        "repeats": 3,
+        "requests": 90,
+        "p50Ms": {
+          "min": 123.499,
+          "median": 128.698,
+          "max": 134.077
+        },
+        "p95Ms": {
+          "min": 149.225,
+          "median": 205.102,
+          "max": 205.768
+        },
+        "p99Ms": {
+          "min": 149.471,
+          "median": 205.791,
+          "max": 214.162
+        },
+        "rps": {
+          "min": 139.306,
+          "median": 145.325,
+          "max": 199.481
+        }
+      }
+    ]
+  },
+  {
+    "id": "2026-12-03T08-54-34.786Z-0dc21ae442dd",
+    "arm": "A",
+    "mode": "opening",
+    "cases": [
+      {
+        "name": "opening",
+        "users": 30,
+        "requestKind": "read",
+        "repeats": 3,
+        "requests": 90,
+        "p50Ms": {
+          "min": 131.733,
+          "median": 175.73,
+          "max": 230.242
+        },
+        "p95Ms": {
+          "min": 211.87,
+          "median": 241.873,
+          "max": 279.129
+        },
+        "p99Ms": {
+          "min": 215.309,
+          "median": 245.052,
+          "max": 282.729
+        },
+        "rps": {
+          "min": 105.905,
+          "median": 121.823,
+          "max": 138.852
+        }
+      }
+    ]
+  }
+]
