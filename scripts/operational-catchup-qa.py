@@ -460,6 +460,8 @@ def execute_qemu(command, serial_path):
 
 
 def host_main():
+    import resource  # The outer qualification container is Linux.
+
     os.umask(0o077)
     disk = prepare_guest()
     kernels = sorted(Path('/boot').glob('vmlinuz-*'))
@@ -467,7 +469,9 @@ def host_main():
     kernel = kernels[-1]
     initrd = Path('/boot') / kernel.name.replace('vmlinuz-', 'initrd.img-')
     need(initrd.is_file(), 'OFFICIAL_KERNEL_INITRD_MISSING')
-    command = ['/usr/bin/qemu-system-x86_64', '-accel', 'tcg,thread=single', '-smp', '1', '-m', '512',
+    # QEMU 7.2 otherwise sizes the translation cache from host RAM (up to 1 GiB),
+    # competing with the 512 MiB guest inside Docker's 1536 MiB memory limit.
+    command = ['/usr/bin/qemu-system-x86_64', '-accel', 'tcg,thread=single,tb-size=64', '-smp', '1', '-m', '512',
                '-kernel', str(kernel), '-initrd', str(initrd), '-append',
                'root=/dev/vda rw console=ttyS0 earlyprintk=serial,ttyS0,115200 '
                'systemd.unit=jeongeum-catchup-probe.target panic=-1',
@@ -475,6 +479,8 @@ def host_main():
                '-nographic', '-monitor', 'none', '-no-reboot']
     serial_path = Path('/vmwork/serial.private.log')
     report = execute_qemu(command, serial_path)
+    # Linux RUSAGE_CHILDREN includes image preparation as well as the emulator.
+    report['qaChildPeakRssKiB'] = resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss
     report['bootKernel'] = kernel.name.removeprefix('vmlinuz-')
     report['qemuVersion'] = run(['/usr/bin/qemu-system-x86_64', '--version']).stdout.decode().splitlines()[0]
     if report['passed']:
