@@ -24,6 +24,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 
 @Service
@@ -33,35 +34,59 @@ public class ScheduleService {
     private final DirectoryMutationGuard guard;
     private final Clock clock;
     private final RecurringOpeningService opening;
-    private final TransactionTemplate writes;
+    private final TransactionTemplate scheduleTransaction;
     public ScheduleService(ReservationRepository reservations, ReservationViews views, DirectoryMutationGuard guard, Clock clock,
             RecurringOpeningService opening, PlatformTransactionManager transactionManager) {
         this.reservations = reservations; this.views = views; this.guard = guard; this.clock = clock;
-        this.opening = opening; this.writes = new TransactionTemplate(transactionManager); this.writes.setTimeout(10);
+        this.opening = opening;
+        this.scheduleTransaction = new TransactionTemplate(transactionManager);
+        this.scheduleTransaction.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
+        this.scheduleTransaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        this.scheduleTransaction.setTimeout(10);
     }
     public ScheduleResponse schedule(long actorId, String fromInput, String toInput) {
         views.context(actorId);
-        LocalDate today = LocalDate.ofInstant(now(), TimeBlock.SEOUL);
-        LocalDate from = fromInput == null ? today : ReservationInputs.date(fromInput);
-        LocalDate to = toInput == null ? BookingWindow.through(today) : ReservationInputs.date(toInput);
-        requireRange(from, to, today);
-        opening.prepareRange(from, to);
-        return writes.execute(status -> scheduleTransactional(actorId, fromInput, toInput));
+        DateRange requested = range(fromInput, toInput, now());
+        opening.prepareRange(requested.from(), requested.to());
+        ScheduleResponse ready = scheduleTransaction.execute(tx -> {
+            guard.lockForScheduleRead();
+            // READ COMMITTED gives the queries after this lock a fresh view of any preceding writer.
+            ReservationViews.Context context = views.context(actorId);
+            DateRange range = range(fromInput, toInput, now());
+            Map<LocalDate, String> states = reservations.dayStatuses(range.from(), range.to());
+            for (LocalDate date = range.from(); !date.isAfter(range.to()); date = date.plusDays(1)) {
+                if (!"OPEN".equals(states.get(date))) { return null; }
+            }
+            return response(context, range, states);
+        });
+        if (ready != null) { return ready; }
+        // End the shared transaction before acquiring an exclusive lock; never upgrade in place.
+        return scheduleTransaction.execute(tx -> scheduleTransactional(actorId, fromInput, toInput));
     }
     private ScheduleResponse scheduleTransactional(long actorId, String fromInput, String toInput) {
         guard.lock();
         ReservationViews.Context context = views.context(actorId);
         Instant initialNow = now();
-        LocalDate initialToday = LocalDate.ofInstant(initialNow, TimeBlock.SEOUL);
-        LocalDate from = fromInput == null ? initialToday : ReservationInputs.date(fromInput);
-        LocalDate to = toInput == null ? BookingWindow.through(initialToday) : ReservationInputs.date(toInput);
-        requireRange(from, to, initialToday);
+        DateRange range = range(fromInput, toInput, initialNow);
         List<Instrument> instruments = reservations.lockInstruments();
         context = new ReservationViews.Context(context.actor(), context.memberships(), context.roles(), instruments);
         Map<LocalDate,String> statuses = new HashMap<>();
-        for (LocalDate date = from; !date.isAfter(to); date = date.plusDays(1)) {
+        for (LocalDate date = range.from(); !date.isAfter(range.to()); date = date.plusDays(1)) {
             statuses.put(date, reservations.ensureAndLockDay(date, initialNow));
         }
+        return response(context, range, statuses);
+    }
+    private record DateRange(LocalDate from, LocalDate to) {}
+    private static DateRange range(String fromInput, String toInput, Instant at) {
+        LocalDate today = LocalDate.ofInstant(at, TimeBlock.SEOUL);
+        LocalDate from = fromInput == null ? today : ReservationInputs.date(fromInput);
+        LocalDate to = toInput == null ? BookingWindow.through(today) : ReservationInputs.date(toInput);
+        requireRange(from, to, today);
+        return new DateRange(from, to);
+    }
+    private ScheduleResponse response(ReservationViews.Context context, DateRange range, Map<LocalDate,String> statuses) {
+        LocalDate from = range.from();
+        LocalDate to = range.to();
         Instant now = now();
         LocalDate today = LocalDate.ofInstant(now, TimeBlock.SEOUL);
         requireRange(from, to, today);
@@ -75,7 +100,7 @@ public class ScheduleService {
             days.add(day(context, date, statuses.get(date), byDay.getOrDefault(date, List.of()), codes, quotas, now));
         }
         return new ScheduleResponse(today, BookingWindow.through(today), now, TimeBlock.SEOUL.getId(),
-                instruments.stream().map(InstrumentResponse::from).toList(), days);
+                context.instruments().stream().map(InstrumentResponse::from).toList(), days);
     }
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public List<InstrumentResponse> instruments(long actorId) {

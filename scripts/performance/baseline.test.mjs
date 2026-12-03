@@ -6,6 +6,17 @@ const dates = Array.from({ length: 31 }, (_, i) => dayAfter("2026-12-01", i));
 const blocks = Array.from({ length: 22 }, (_, i) => "B" + String(i + 1).padStart(2, "0"));
 const teams = Array.from({ length: 10 }, (_, i) => String(i + 1));
 
+test("a cold-date burst requires the requested date to be open for every reader", () => {
+  const lanes = trialPlan("opening", 5, dates, blocks, teams, false);
+  assert.equal(lanes.length, 5);
+  const op = { read: true, date: dates[30], days: 1, requireOpen: true };
+  for (const lane of lanes) assert.deepEqual(lane, [op]);
+  const response = (date, openingStatus) => ({ status: 200, data: { days: [{ date, openingStatus }] } });
+  assert.equal(categorize(response(dates[30], "OPEN"), op), "read");
+  assert.equal(categorize(response(dates[30], "PREPARING"), op), "unexpected");
+  assert.equal(categorize(response(dates[0], "OPEN"), op), "unexpected");
+});
+
 test("read workloads preserve closed concurrency and inclusive date widths", () => {
   const plan = trialPlan("read31", 30, dates, blocks, teams, false);
   assert.equal(plan.length, 30);

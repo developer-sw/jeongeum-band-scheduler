@@ -38,6 +38,11 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 import kr.jeongeum.scheduler.invitation.service.InvitationTokens;
+import kr.jeongeum.scheduler.common.concurrency.DirectoryMutationGuard;
+import kr.jeongeum.scheduler.recurring.service.RecurringOpeningService;
+import kr.jeongeum.scheduler.reservation.repository.ReservationRepository;
+import kr.jeongeum.scheduler.reservation.service.ReservationViews;
+import kr.jeongeum.scheduler.reservation.service.ScheduleService;
 import kr.jeongeum.scheduler.member.domain.Member;
 import kr.jeongeum.scheduler.member.repository.MemberRepository;
 import org.flywaydb.core.Flyway;
@@ -54,6 +59,9 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.context.annotation.Primary;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
@@ -96,6 +104,9 @@ class ReservationIntegrationTest {
     @Autowired PasswordEncoder passwords;
     @Autowired ObjectMapper json;
     @Autowired TestClock clock;
+    @Autowired PlatformTransactionManager transactions;
+    @Autowired ReservationViews views;
+    @Autowired RecurringOpeningService opening;
 
     private String password;
     private Person administrator;
@@ -141,6 +152,145 @@ class ReservationIntegrationTest {
     }
 
     @Test
+    void readyReadersOverlapAndAQueuedDemotionCannotSplitEitherResponse() throws Exception {
+        Person owner = person("MEMBER");
+        Person otherAdmin = person("GLOBAL_ADMIN");
+        success(create(owner.client(), personal(TODAY, "B07", "DRUMS")), 201);
+        String path = "/api/v1/schedule?from=" + TODAY + "&to=" + TODAY;
+        JsonNode before = success(administrator.client().get(path), 200);
+        assertTrue(block(before.at("/days/0"), "B07").at("/reservations/0/canCancel").asBoolean());
+        try (var pool = Executors.newFixedThreadPool(3); Connection barrier = fixtureConnection(null)) {
+            barrier.setAutoCommit(false);
+            try (var statement = barrier.createStatement()) {
+                statement.execute("LOCK TABLE quota_entries IN ACCESS EXCLUSIVE MODE");
+            }
+            var first = pool.submit(() -> administrator.client().get(path));
+            var second = pool.submit(() -> otherAdmin.client().get(path));
+            org.awaitility.Awaitility.await().atMost(Duration.ofSeconds(7)).until(() ->
+                    jdbc.queryForObject("SELECT count(*) FROM pg_stat_activity WHERE datname=current_database() "
+                            + "AND wait_event_type='Lock' AND query LIKE '%FROM quota_entries WHERE quota_date BETWEEN%'", Integer.class) == 2);
+            var demotion = pool.submit(() -> {
+                try (Connection writer = lock("SELECT id FROM directory_mutation_guard WHERE id=1 FOR UPDATE");
+                        var change = writer.prepareStatement("UPDATE users SET global_role='MEMBER' WHERE id=?")) {
+                    change.setLong(1, administrator.member().id());
+                    assertEquals(1, change.executeUpdate());
+                    writer.commit();
+                }
+                return true;
+            });
+            awaitWaiter("directory_mutation_guard");
+            barrier.commit();
+            assertEquals(before, success(first.get(15, TimeUnit.SECONDS), 200));
+            assertEquals(before, success(second.get(15, TimeUnit.SECONDS), 200));
+            assertTrue(demotion.get(15, TimeUnit.SECONDS));
+        }
+        JsonNode after = success(administrator.client().get(path), 200);
+        assertFalse(block(after.at("/days/0"), "B07").at("/reservations/0/canCancel").asBoolean());
+        assertFalse(block(after.at("/days/0"), "B07").at("/reservations/0/canChange").asBoolean());
+    }
+
+    @Test
+    void inactiveAccountCannotFinishAQueuedReadOrStartAnotherRead() throws Exception {
+        Person member = person("MEMBER");
+        String path = "/api/v1/schedule?from=" + TODAY + "&to=" + TODAY;
+        success(member.client().get(path), 200);
+        try (var executor = Executors.newSingleThreadExecutor();
+                Connection writer = lock("SELECT id FROM directory_mutation_guard WHERE id=1 FOR UPDATE")) {
+            var pending = executor.submit(() -> member.client().get(path));
+            awaitWaiter("directory_mutation_guard");
+            try (var change = writer.prepareStatement("UPDATE users SET status='INACTIVE' WHERE id=?")) {
+                change.setLong(1, member.member().id());
+                assertEquals(1, change.executeUpdate());
+            }
+            writer.commit();
+            assertError(pending.get(15, TimeUnit.SECONDS), 403, "INACTIVE_USER");
+            assertError(member.client().get(path), 403, "INACTIVE_USER");
+        }
+    }
+
+    @Test
+    void aLockFreeRepeatableReadSnapshotRetainsMembershipAfterAnEarlierWriterCommits() throws Exception {
+        Person member = person("MEMBER");
+        long group = team("REGULAR");
+        join(group, member, false);
+        try (Connection writer = lock("SELECT id FROM directory_mutation_guard WHERE id=1 FOR UPDATE");
+                Connection snapshot = fixtureConnection(null);
+                var change = writer.prepareStatement("UPDATE team_memberships SET status='REMOVED' WHERE team_id=?")) {
+            change.setLong(1, group);
+            assertEquals(1, change.executeUpdate());
+            snapshot.setTransactionIsolation(Connection.TRANSACTION_REPEATABLE_READ);
+            snapshot.setReadOnly(true);
+            snapshot.setAutoCommit(false);
+            String membershipCount = "SELECT count(*) FROM team_memberships WHERE status='ACTIVE'";
+            assertEquals(1, scalar(snapshot, membershipCount));
+            writer.commit();
+            assertEquals(1, scalar(snapshot, membershipCount));
+            snapshot.commit();
+            assertEquals(0, scalar(snapshot, membershipCount));
+        }
+    }
+
+    @Test
+    void sharedGuardAndFinalReadsUseOnePhysicalReadCommittedTransaction() {
+        opening.openDate(TODAY);
+        var observations = new ArrayList<Map<String,Object>>();
+        Runnable observe = () -> observations.add(jdbc.queryForMap("""
+                SELECT pg_backend_pid() AS pid, pg_current_xact_id()::text AS xid,
+                       current_setting('transaction_isolation') AS isolation, current_setting('transaction_read_only') AS read_only
+                """));
+        var guard = new DirectoryMutationGuard(jdbc) {
+            @Override public void lockForScheduleRead() { super.lockForScheduleRead(); observe.run(); }
+        };
+        var repository = new ReservationRepository(jdbc) {
+            @Override public Map<LocalDate,String> dayStatuses(LocalDate from, LocalDate to) {
+                observe.run(); return super.dayStatuses(from, to);
+            }
+            @Override public Map<QuotaKey,Integer> quotasBetween(LocalDate from, LocalDate to) {
+                observe.run(); return super.quotasBetween(from, to);
+            }
+        };
+        var service = new ScheduleService(repository, views, guard, clock, opening, transactions);
+        var outer = new TransactionTemplate(transactions);
+        outer.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
+        outer.setReadOnly(true);
+        outer.executeWithoutResult(tx -> {
+            Integer outerPid = jdbc.queryForObject("SELECT pg_backend_pid()", Integer.class);
+            service.schedule(administrator.member().id(), TODAY.toString(), TODAY.toString());
+            assertEquals(3, observations.size());
+            assertEquals(1, observations.stream().distinct().count());
+            var actual = observations.get(0);
+            assertNotEquals(outerPid, actual.get("pid"));
+            assertEquals("read committed", actual.get("isolation"));
+            assertEquals("off", actual.get("read_only"));
+            assertEquals(outerPid, jdbc.queryForObject("SELECT pg_backend_pid()", Integer.class));
+        });
+    }
+
+    @Test
+    void explicitAndDefaultWindowsAreRecheckedWhenMidnightPassesAtTheGuard() throws Exception {
+        Person reader = person("MEMBER");
+        String path = "/api/v1/schedule";
+        success(reader.client().get(path), 200);
+        clock.set(TODAY + "T23:59:59+09:00");
+        try (var executor = Executors.newFixedThreadPool(2);
+                Connection writer = lock("SELECT id FROM directory_mutation_guard WHERE id=1 FOR UPDATE")) {
+            var explicit = executor.submit(() -> reader.client().get(path + "?from=" + TODAY + "&to=" + TODAY));
+            var defaults = executor.submit(() -> administrator.client().get(path));
+            org.awaitility.Awaitility.await().atMost(Duration.ofSeconds(7)).until(() ->
+                    jdbc.queryForObject("SELECT count(*) FROM pg_stat_activity WHERE datname=current_database() "
+                            + "AND wait_event_type='Lock' AND query ILIKE '%directory_mutation_guard%'", Integer.class) == 2);
+            clock.set(TODAY.plusDays(1) + "T00:00:00+09:00");
+            writer.commit();
+            assertError(explicit.get(15, TimeUnit.SECONDS), 400, "INVALID_INPUT");
+            JsonNode data = success(defaults.get(15, TimeUnit.SECONDS), 200);
+            assertEquals(TODAY.plusDays(1).toString(), data.at("/days/0/date").asString());
+            assertEquals(TODAY.plusDays(31).toString(), data.at("/days/30/date").asString());
+            assertEquals("PREPARING", data.at("/days/30/openingStatus").asString());
+        }
+        assertEquals("OPEN", success(reader.client().get(path), 200).at("/days/30/openingStatus").asString());
+    }
+
+    @Test
     void concurrentScheduleAndBookingMutationsReturnOnlyWholeCommittedViews() throws Exception {
         Person owner = person("MEMBER");
         LocalDate day = TODAY.plusDays(1);
@@ -154,6 +304,18 @@ class ReservationIntegrationTest {
         raceWithSchedule(read, () -> cancel(owner.client(), moved), 200);
         assertEquals(0, activeClaims());
         assertEquals(0, quota(owner, null));
+    }
+
+    @Test
+    void scheduleAndTeamCreationExposeAllSixClaimsAndQuotaTogether() throws Exception {
+        Person owner = person("MEMBER");
+        long group = team("REGULAR");
+        join(group, owner, true);
+        String path = "/api/v1/schedule?from=" + TODAY + "&to=" + TODAY;
+        raceWithSchedule(() -> owner.client().get(path),
+                () -> create(owner.client(), teamBody(TODAY, "B01", group)), 201);
+        assertEquals(6, activeClaims());
+        assertEquals(60, quota(null, group));
     }
 
     private JsonNode raceWithSchedule(Request read, Request mutation, int expectedStatus) throws Exception {

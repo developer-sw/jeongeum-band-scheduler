@@ -11,4 +11,8 @@ public class DirectoryMutationGuard {
     public void lock() {
         jdbc.queryForObject("SELECT id FROM directory_mutation_guard WHERE id = 1 FOR UPDATE", Integer.class);
     }
+    /** Schedule-visible writers take lock() first. Concurrent schedule readers may share this row. */
+    public void lockForScheduleRead() {
+        jdbc.queryForObject("SELECT id FROM directory_mutation_guard WHERE id = 1 FOR SHARE", Integer.class);
+    }
 }

@@ -111,6 +111,60 @@ class RecurringAssignmentIntegrationTest {
     }
 
     @Test
+    void scheduleDuringSeriesCreateReviseAndEndSeesOnlyWholeMaterializations() throws Exception {
+        opening.openBookableWindow();
+        Person reader = person("MEMBER");
+        long group = team("REGULAR");
+        LocalDate start = TODAY.plusDays(1);
+        int weekday = start.getDayOfWeek().getValue();
+        String path = "/api/v1/schedule?from=" + start + "&to=" + start.plusDays(7);
+        Request read = () -> reader.client().get(path);
+        JsonNode series = raceScheduleWithSeries(read,
+                () -> createAssignment(assignment(group, weekday, "B01", start)), 201);
+        JsonNode changed = raceScheduleWithSeries(read, () -> administrator.client().write("PATCH", assignmentPath(series),
+                revision(series, weekday, "B02", start), key()), 200);
+        raceScheduleWithSeries(read, () -> administrator.client().write("POST", assignmentPath(changed) + "/end",
+                Map.of("expectedVersion", changed.get("version").asLong(), "endDate", start.toString()), key()), 200);
+    }
+
+    private JsonNode raceScheduleWithSeries(Request read, Request write, int expected) throws Exception {
+        JsonNode before = success(read.run(), 200);
+        var results = race(read, write);
+        JsonNode observed = success(results.get(0), 200);
+        JsonNode series = success(results.get(1), expected);
+        JsonNode after = success(read.run(), 200);
+        assertFalse(before.equals(after));
+        assertTrue(observed.equals(before) || observed.equals(after));
+        return series;
+    }
+
+    @Test
+    void workerAndScheduleOpeningTheSameNewDateExposeOneCompleteFixedReservation() throws Exception {
+        Person reader = person("MEMBER");
+        long group = team("ADDITIONAL");
+        LocalDate date = TODAY.plusDays(31);
+        success(createAssignment(assignment(group, date.getDayOfWeek().getValue(), "B07", date)), 201);
+        clock.set(TODAY.plusDays(1) + "T00:00:00+09:00");
+        String path = "/api/v1/schedule?from=" + date + "&to=" + date;
+        try (var executor = Executors.newFixedThreadPool(2);
+                Connection barrier = lock("SELECT id FROM directory_mutation_guard WHERE id=1 FOR UPDATE")) {
+            var worker = executor.submit(() -> opening.prepareDate(date));
+            var read = executor.submit(() -> reader.client().get(path));
+            org.awaitility.Awaitility.await().atMost(Duration.ofSeconds(7)).until(() ->
+                    jdbc.queryForObject("SELECT count(*) FROM pg_stat_activity WHERE datname=current_database() "
+                            + "AND wait_event_type='Lock' AND query ILIKE '%directory_mutation_guard%'", Integer.class) == 2);
+            barrier.commit();
+            assertTrue(worker.get(15, TimeUnit.SECONDS));
+            JsonNode observed = success(read.get(15, TimeUnit.SECONDS), 200);
+            assertEquals("OPEN", observed.at("/days/0/openingStatus").asString());
+            assertEquals(observed, success(reader.client().get(path), 200));
+        }
+        assertEquals(1, activeAt(group, date, "B07"));
+        assertEquals(6, claims(id(fixed(group, date, "B07"))));
+        assertEquals(0, quota(group, date));
+    }
+
+    @Test
     void midnightFixedAssignmentUsesItsSeoulDateAndIsNotRecreatedOnRepeatedOpening() throws Exception {
         LocalDate date = TODAY.plusDays(1);
         clock.set(TODAY + "T23:30:00+09:00");
@@ -1041,8 +1095,10 @@ class RecurringAssignmentIntegrationTest {
                 Integer.class, TODAY, end));
         assertEquals(reference, success(member.client().get(path), 200));
         assertEquals(ledger, snapshots(ledger.keySet().toArray(String[]::new)));
-        System.out.println("SYNTHETIC_SCHEDULE_SHA256=" + HexFormat.of().formatHex(
-                MessageDigest.getInstance("SHA-256").digest(json.writeValueAsBytes(reference))));
+        String digest = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(json.writeValueAsBytes(reference)));
+        // Same clock, fixture, mapper and response recorded before the shared-read change.
+        assertEquals("d9895222de1e1e17ea3f4744587c8719bedac4acf5067e3fa5af76f0827c6300", digest);
+        System.out.println("SYNTHETIC_SCHEDULE_SHA256=" + digest);
     }
 
     @Test

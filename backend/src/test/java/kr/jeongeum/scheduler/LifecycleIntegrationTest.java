@@ -409,6 +409,24 @@ class LifecycleIntegrationTest {
     }
 
     @Test
+    void withdrawalAheadOfQueuedScheduleDeniesViewAndInvalidatesSession() throws Exception {
+        Person target = person("MEMBER");
+        String path = "/api/v1/schedule?from=" + TODAY + "&to=" + TODAY;
+        success(target.client().get(path), 200);
+        JsonNode csrf = administrator.client().csrf();
+        try (var executor = Executors.newFixedThreadPool(2); Connection barrier = lockGuard()) {
+            var withdrawal = executor.submit(() -> administrator.client().send("POST", withdrawalPath(target), body(0), csrf, key()));
+            awaitWaiters(1);
+            var read = executor.submit(() -> target.client().get(path));
+            awaitWaiters(2);
+            barrier.commit();
+            success(withdrawal.get(20, TimeUnit.SECONDS), 200);
+            assertError(read.get(20, TimeUnit.SECONDS), 403, "INACTIVE_USER");
+        }
+        assertError(target.client().get(path), 401, "AUTHENTICATION_REQUIRED");
+    }
+
+    @Test
     void aScheduleReadRacingTeamDisbandSeesACompleteMembershipAndFixedReservationView() throws Exception {
         Person leader = person("MEMBER");
         long group = team("REGULAR");
