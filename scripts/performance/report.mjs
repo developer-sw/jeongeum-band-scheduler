@@ -65,8 +65,11 @@ const classifySql = (query) => {
   if (/EXISTS.*FROM booking_days/is.test(query)) return "booking_day_prepared";
   if (/FROM booking_days WHERE reservation_date BETWEEN/i.test(query)) return "booking_day_status_range";
   if (/FROM reservations WHERE reservation_date BETWEEN/i.test(query)) return "reservation_range";
+  if (/FROM teams WHERE id = \$\d+ FOR (?:NO KEY )?UPDATE/i.test(query)) return "team_row_lock";
   if (/FROM teams WHERE id = \$/i.test(query)) return "team_by_id";
-  if (/SELECT id, name, status = \$\d+ AS active FROM teams WHERE id IN \(/i.test(query)) return "schedule_team_metadata";
+  if (/SELECT id, name, status = (?:'ACTIVE'|\$\d+) AS active FROM teams WHERE id IN \(/i.test(query)) return "schedule_team_metadata";
+  if (/FROM users WHERE id = \$\d+$/i.test(query)) return "member_by_id";
+  if (/FROM team_memberships m.*WHERE .*r\.user_id/is.test(query)) return "membership_by_user";
   if (/^BEGIN$/i.test(query)) return "transaction_begin";
   if (/FROM assets ORDER BY id FOR SHARE/i.test(query)) return "instrument_share";
   if (/FROM assets.*FOR (?:NO KEY )?UPDATE/is.test(query)) return "instrument_row_lock";
