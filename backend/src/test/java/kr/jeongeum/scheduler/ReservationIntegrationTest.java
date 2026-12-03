@@ -13,6 +13,7 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.SQLException;
@@ -24,6 +25,7 @@ import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -250,6 +252,8 @@ class ReservationIntegrationTest {
         String path = "/api/v1/schedule?from=" + TODAY + "&to=" + TODAY.plusDays(30);
         JsonNode before = success(leader.client().get(path), 200);
         assertEquals(31, before.get("days").size());
+        String digest = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(json.writeValueAsBytes(before)));
+        System.out.println("SYNTHETIC_TEAM_SCHEDULE_SHA256=" + digest);
         assertTrue(block(before.at("/days/0"), "B07").at("/reservations/0/canChange").asBoolean());
         try (var executor = Executors.newSingleThreadExecutor();
                 Connection writer = lock("SELECT id FROM directory_mutation_guard WHERE id=1 FOR UPDATE")) {
