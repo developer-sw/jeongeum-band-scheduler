@@ -6,180 +6,110 @@
 
 **실제 밴드 동아리가 사용하는 합주실 예약·공연조 관리 서비스**
 
-개인·공연조 예약부터 반복 배정·변경·교환·알림까지,  
-**데이터 정합성과 운영 안정성**을 고려해 개발했습니다.
+Java 21 · Spring Boot · PostgreSQL · Next.js · Docker · AWS
 
-**Java 21 · Spring Boot · PostgreSQL · Next.js · Docker · AWS**
-
-[실제 서비스](https://bandjeongeum.studio/) · [핵심 설계](#-설계에서-중점적으로-다룬-문제) · [테스트·CI](#-테스트-및-ci) · [기술 문서](#-기술-문서)
+[실제 서비스](https://bandjeongeum.studio/) · [핵심 설계](#설계) · [테스트·CI](#테스트와-ci) · [기술 문서](#기술-문서)
 
 </div>
 
----
+## 핵심 성과
 
-## 🎸 프로젝트 소개
+**31일 일정 조회·동시 사용자 30명** 조건에서 p95 **64.3% 감소**, 처리량 **166.6% 증가**, 요청당 SQL **86.7% 감소**. 동일 호스트·합성 데이터·Docker 자원 제한에서 A→B→B→A로 비교한 결과입니다. [통합 성능 검증](docs/portfolio/PERFORMANCE_FINAL_COMPARISON.md) · [전체 측정표와 그래프](docs/portfolio/performance-final/MEASUREMENTS.md)
 
-약 **40명이 활동하는 밴드 동아리**의 회원·공연조·연습곡과 합주실 이용 일정을 한곳에서 관리하기 위해 시작했습니다. **2026년 10월 29일부터 실제 예약 앱을 공개 운영**하고 있습니다.
+| 지표 | 최초 기준 A | 최종 개선 B |
+| --- | ---: | ---: |
+| p95 | 792.5ms | 283.2ms |
+| 처리량 | 69.2 RPS | 184.5 RPS |
+| SQL/요청 | 180.13회 | 24.00회 |
 
-| 항목 | 내용 |
-| --- | --- |
-| **사용 대상** | 정음(JEONGEUM) 동아리의 관리자·팀장·일반 회원 |
-| **담당 역할** | 개인 주도 Full-stack 개발, 백엔드 설계, 테스트, 배포·운영 |
-| **개발 기간** | 2026.10 ~ 현재 |
-| **서비스** | [bandjeongeum.studio](https://bandjeongeum.studio/) |
-| **운영 환경** | AWS Lightsail · Docker Compose · Caddy/HTTPS · PostgreSQL |
-| **기준 시점** | 아래 배포 구성·검증 수치는 **2026-11-15 KST 기록** 기준 |
+합성 실험 390회에서 HTTP 155,328건, 고유 신규 예약 14,028건, 예상 충돌 2,424건을 확인했습니다. 예상 밖 오류와 예약 정합성 위반은 각각 0건이었습니다.
 
-> 이 문서는 채용·코드 리뷰를 위해 핵심 내용을 먼저 소개합니다. 기능의 전체 조건, 운영 이력, 모든 PR은 [기존 상세 README 보존본](docs/README_FULL_ARCHIVE_2026-11-15.md)과 [기술 문서](#-기술-문서)에 남겼습니다.
+**2026년 12월 4일 운영 검증**에서 최적화 코드를 포함한 Backend rc.11을 단독 교체했습니다. 기존 PostgreSQL 컨테이너·볼륨을 보존했고, 교체 전후 암호화 백업의 별도 PostgreSQL 복원과 정규 백업 재개를 확인했습니다. [실제 운영 배포 검증](docs/portfolio/PERFORMANCE_PRODUCTION_ROLLOUT.md)
 
-## ✅ 구현 현황
+## 프로젝트 소개
+
+약 **40명이 활동하는 밴드 동아리**의 회원·공연조·연습곡과 합주실 이용 일정을 한곳에서 관리하기 위해 시작했습니다. 개인 주도로 백엔드 설계와 구현, 프론트엔드, 테스트, 배포·운영을 맡았으며 **2026년 10월 29일부터 실제 예약 앱을 공개 운영**하고 있습니다.
 
 | 영역 | 주요 기능 |
 | --- | --- |
-| **예약·점유** | 개인 악기별 공유 예약, 공연조의 합주실 독점 예약, 취소·변경·교환 |
-| **반복 배정** | 관리자 주간 고정 배정, 회차별 예외, 날짜 개방·재시작 복구 |
-| **예약 정책** | 오늘 포함 31일 예약, 하루 22개 시간 블록, 개인·팀별 일반 60분 예약 한도 |
-| **회원·권한** | 1회용 개인 초대 가입, 세션 인증, 전체 관리자·팀장·일반 회원 권한 |
-| **알림** | 전체 공지, 개인 알림함, 기기별 Web Push, 예약 시작 1시간 전 알림 |
-| **화면·운영** | PC/모바일 반응형 화면, Docker 배포, 암호화 DB 백업·독립 복원 |
+| 예약·점유 | 개인의 악기별 공유 예약, 공연조의 합주실 독점 예약, 취소·변경·교환 |
+| 일정·반복 배정 | 오늘 포함 31일, 하루 22개 시간 블록, 주간 고정 배정과 회차별 예외 |
+| 회원·권한 | 1회용 개인 초대 가입, JDBC 세션, 전체 관리자·팀장·일반 회원별 권한 |
+| 알림·화면 | 공지·개인 알림함·Web Push, PC·모바일 반응형 화면 |
 
-기능별 예외와 실제 서버 검증 기준: [예약 운영 규칙](docs/RESERVATION_RULES.md) · [상세 구현 기록](docs/README_FULL_ARCHIVE_2026-11-15.md)
+[예약 운영 규칙](docs/RESERVATION_RULES.md) · [기존 상세 README 보존본](docs/README_FULL_ARCHIVE_2026-11-15.md)
 
-## 🔐 설계에서 중점적으로 다룬 문제
+## 설계
 
-### 1. 동시 예약 시 중복 점유와 데이터 정합성
+### 예약 충돌과 변경 실패를 트랜잭션으로 처리
 
-**문제** — 개인은 악기별로 합주실을 공유하지만, 공연조는 전체 공간을 독점합니다. 여러 요청이 동시에 들어오면 단순히 빈 시간인지 조회한 뒤 저장하는 방식만으로는 중복 점유를 방지하기 어렵습니다.
+개인은 악기별로 합주실을 공유하고 공연조는 합주실 전체를 독점합니다. `JdbcTemplate`으로 PostgreSQL 잠금 순서를 명시하고, 점유 제약과 `quota_entries` 이용 한도 원장을 함께 검증합니다. 변경·교환은 원본 점유 해제, 새 예약 및 점유 생성, 한도 반영을 한 트랜잭션에서 처리하므로 실패 시 원본 상태로 돌아갑니다. 실제 PostgreSQL을 띄운 Testcontainers 테스트에서 동시 요청 뒤 예약·점유·한도·이력까지 대조했습니다. [예약 Repository](backend/src/main/java/kr/jeongeum/scheduler/reservation/repository/ReservationRepository.java) · [동시성 검증](docs/portfolio/RESERVATION_CONCURRENCY_VERIFICATION.md) · [ERD와 잠금 설계](docs/ERD.md)
 
-**해결** — PostgreSQL 트랜잭션에서 예약 날짜와 관련 행의 잠금을 명시적으로 제어하고, DB 점유 제약과 `quota_entries` 이용 한도 원장을 함께 확인합니다. 잠금 SQL과 원자적 처리를 명확하게 다루기 위해 예약 등 주요 Repository에는 **`JdbcTemplate`**을 활용했습니다.
+### 권한을 유지하면서 일정 조회의 잠금과 SQL을 줄임
 
-**검증** — Testcontainers의 실제 PostgreSQL을 사용하는 통합 테스트에서 악기 충돌, 개인·팀 점유, 날짜·한도 경계 및 권한을 확인합니다.
+날짜 준비 상태를 일괄 조회해 미준비 날짜만 개방하고, 준비된 일정은 공통 디렉터리 행에 공유 잠금을 사용합니다. 잠금 아래에서 권한·소속·날짜 상태를 확인합니다. 일정에 영향을 주는 쓰기는 같은 행의 배타 잠금으로 순서를 지킵니다. 일정 요약에 필요한 공연조 이름·활성 상태를 한 번에 읽어 요청 안에서 재사용했습니다. [날짜 준비 일괄 조회](docs/portfolio/BOOKING_READINESS_BATCH.md) · [공유 잠금 검증](docs/portfolio/SHARED_SCHEDULE_READ.md) · [공연조 메타데이터 일괄 조회](docs/portfolio/SCHEDULE_TEAM_METADATA_BATCH.md)
 
-[예약 Repository](backend/src/main/java/kr/jeongeum/scheduler/reservation/repository/ReservationRepository.java) · [통합 테스트](backend/src/test/java/kr/jeongeum/scheduler/ReservationIntegrationTest.java) · [ERD·잠금 설계](docs/ERD.md) · [PR #6](https://github.com/developer-sw/jeongeum-band-scheduler/pull/6)
+### 세션 수명과 개인정보 조회 범위를 관리
 
-### 2. 예약 변경·교환 실패 시 원본 보존
+Spring Security와 서비스 권한 검사에 현재 회원 상태·소속을 반영합니다. JDBC 세션의 익명 유휴 만료는 30분, 인증 세션은 90일입니다. BCrypt 해시 조회는 인증 경로로 제한하고, 일반 회원 조회와 Push 기기 목록·해제는 각 동작에 필요한 열만 조회합니다. [인증·세션 검증](docs/portfolio/AUTH_SESSION_VERIFICATION.md) · [권한·개인정보 검증](docs/portfolio/AUTHORIZATION_PRIVACY_VERIFICATION.md)
 
-**문제** — 예약을 이동하거나 다른 사용자와 교환할 때 새 위치의 충돌·권한·한도 검증이 실패해도 기존 예약과 점유가 사라져서는 안 됩니다.
+### 검증된 이미지로 교체하고 복구 가능성을 확인
 
-**해결** — 원본 예약을 이력으로 유지하고 새 예약과 계보로 연결합니다. 원본 점유 해제, 새 점유 생성, 한도 반영, 교환 상태를 **하나의 트랜잭션**으로 변경해 실패 시 전체 작업을 롤백합니다.
+GitHub Actions에서 합성 스택을 검증한 뒤 GHCR의 불변 digest를 발행합니다. rc.11은 실제 발행 이미지의 혼합 구성과 rc.10 앱 롤백을 합성 PostgreSQL에서 검증했습니다. 운영에서는 기존 DB와 볼륨을 유지한 채 Backend만 교체했고, S3 암호화 백업과 별도 설정 복구본을 독립 복원했습니다. [공식 이미지 발행](https://github.com/developer-sw/jeongeum-band-scheduler/actions/runs/47080217357) · [운영 백업과 복원](docs/OPERATIONAL_DATABASE_BACKUPS.md) · [12월 4일 배포 기록](docs/portfolio/PERFORMANCE_PRODUCTION_ROLLOUT.md)
 
-**검증** — 변경·교환의 원본 보존, 제3자 점유 충돌, 한도 및 권한·버전 충돌을 실제 PostgreSQL 기반 테스트로 검증합니다.
-
-[예약 변경 설계](docs/RESERVATION_CHANGES.md) · [예약 교환 설계](docs/RESERVATION_EXCHANGES.md) · [PR #10](https://github.com/developer-sw/jeongeum-band-scheduler/pull/10) · [PR #12](https://github.com/developer-sw/jeongeum-band-scheduler/pull/12)
-
-### 3. 실제 서비스의 데이터 백업과 독립 복원
-
-**문제** — 실제 회원·예약 데이터가 저장되는 서비스에서는 DB 백업 파일의 생성뿐 아니라 **별도 환경에서의 복원 가능성**도 확인해야 합니다.
-
-**해결** — 서울 리전의 비공개 S3에 암호화 백업을 보관하고, systemd 기반 백업·감시 실행기를 운영했습니다. 데이터 이전과 프론트엔드 단독 배포 시 기존 DB 및 볼륨 보존을 우선했습니다.
-
-**검증** — 2026-11-15 기록 기준 실제 운영 DB의 암호문을 PC의 별도 PostgreSQL에 복원해 **39개 테이블, 29개 시퀀스, Flyway V1~V13, 22개 예약 블록**을 대조했습니다. 운영 설정 34파일도 별도 Windows 환경에 복원해 실제 서버 내용·권한과 비교했습니다.
-
-[운영 백업·복원](docs/OPERATIONAL_DATABASE_BACKUPS.md) · [실제 데이터 이전](docs/DATA_MIGRATION_CUTOVER.md) · [운영 결과 PR #43](https://github.com/developer-sw/jeongeum-band-scheduler/pull/43)
-
-## 🗂 프로젝트 구조
+## 프로젝트 구조
 
 ```text
-jeongeum-band-scheduler/
-├── backend/
-│   ├── src/main/java/kr/jeongeum/scheduler/
-│   │   ├── auth/           # 인증·세션
-│   │   ├── reservation/    # 예약·점유·한도
-│   │   ├── recurring/      # 반복 배정
-│   │   ├── exchange/       # 예약 교환
-│   │   ├── member/         # 회원
-│   │   ├── notification/   # 알림
-│   │   └── push/           # Web Push
-│   ├── src/test/           # PostgreSQL 통합 테스트
-│   └── src/main/resources/db/migration/
-├── frontend/               # Next.js 화면·공통 API client
-├── deploy/                 # 운영 Compose·Caddy·백업 자산
-├── scripts/                # 로컬·운영 검증 도구
-├── docs/                   # API·ERD·정책·배포·복구 문서
-└── .github/workflows/      # CI 및 이미지 발행
+backend/           Spring Boot API, 기능별 패키지, Flyway, PostgreSQL 통합 테스트
+frontend/          Next.js UI, 공통 API 클라이언트, 프론트엔드 테스트
+deploy/            운영 Compose, Caddy, 백업 설정 예시
+scripts/           로컬 검증, 이미지 발행, 복구와 성능 실험 도구
+docs/              API·ERD·운영 문서와 포트폴리오 검증 보고서
+.github/workflows/ CI, 성능 측정 도구 계약 검사, 공식 이미지 발행
 ```
 
-### 서비스 구성
+Caddy가 같은 HTTPS origin에서 Next.js 화면과 Spring API를 제공하고, Backend가 PostgreSQL에서 세션과 예약 상태를 관리합니다. systemd 타이머는 S3 암호화 백업과 CloudWatch 감시를 실행합니다. [아키텍처](docs/ARCHITECTURE.md) · [API 명세](docs/API.md)
 
-```mermaid
-flowchart LR
-    U[PC / Mobile] -->|HTTPS| C[Caddy]
-    C --> F[Next.js]
-    C -->|/api/v1| B[Spring Boot API]
-    B --> P[(PostgreSQL)]
-    O[systemd backup / monitoring] --> P
-    O --> S[(Encrypted S3 backup)]
-    O --> M[CloudWatch]
-```
-
-같은 HTTPS origin에서 웹 화면과 API를 제공하며, **인증·권한·예약 정책의 최종 판단은 백엔드와 DB**에서 수행합니다. 자세한 구성은 [아키텍처](docs/ARCHITECTURE.md)와 [API 명세](docs/API.md)를 확인할 수 있습니다.
-
-## 🛠 기술 스택
+## 기술 스택
 
 | 영역 | 기술 |
 | --- | --- |
-| **Backend** | Java 21, Spring Boot 4.1.1, Spring MVC, Spring Security, Spring Session JDBC |
-| **DB 접근** | **Spring JDBC / JdbcTemplate** (핵심 잠금·SQL), JPA 의존성·설정 |
-| **Database** | PostgreSQL 17.11, Flyway V1~V13 |
-| **Frontend** | Next.js 16.4.2, React, TypeScript, Tailwind CSS, TanStack Query |
-| **Test** | JUnit, Testcontainers(PostgreSQL), Vitest |
-| **CI / Build** | GitHub Actions, Gradle, npm, Docker Compose |
-| **Operations** | AWS Lightsail, Caddy, GHCR, S3, CloudWatch, systemd, age 암호화 |
+| Backend | Java 21, Spring Boot 4.1.1, Spring MVC, Spring Security, Spring Session JDBC |
+| DB | Spring JDBC / JdbcTemplate, PostgreSQL 17.11, Flyway V1~V13 |
+| Frontend | Next.js 16.4.6, React, TypeScript, Tailwind CSS, TanStack Query |
+| 테스트·CI | JUnit, Testcontainers, Vitest, Gradle, npm, GitHub Actions |
+| 운영 | Docker Compose, AWS Lightsail, GHCR, Caddy, S3, CloudWatch, systemd, age |
 
-## 🧪 테스트 및 CI
+## 테스트와 CI
 
-**2026-11-15에 검증된 main `abb6c9b`의 CI 기록**을 기준으로 합니다.
-
-| 검증 | 기록된 결과 |
+| 검증 시점·대상 | 기록된 결과 |
 | --- | --- |
-| Backend | JUnit · Testcontainers PostgreSQL **406건 통과** |
-| Frontend | Vitest **441건 통과**, 타입 검사·lint·production build |
-| 운영 컨테이너 | 합성 DB를 사용한 HTTPS·권한·복원 등 **58개 검사** |
-| GitHub Actions | **7개 job 모두 성공** |
+| PR #57 최종 HEAD `4dfe1a75`의 로컬 검증 | Backend 442개, Frontend 441개, 성능 도구 계약 5개 통과. Frontend 타입 검사·lint·production build 성공 |
+| 발행 소스 `62d71964`의 main Push CI | 일반 7/7, 성능 도구 1/1. 백업 qualification에서 실제 systemd·PostgreSQL QEMU 게스트 검사 18/18 |
+| rc.11 공식 Prepare·Publish | 합성 운영 스택 58/58. 별도의 발행 이미지 기반 혼합 구성·롤백 검사 140/140 |
 
-[해당 CI 실행 결과](https://github.com/developer-sw/jeongeum-band-scheduler/actions/runs/43561431440) · [CI 설정](.github/workflows/ci.yaml) · [테스트 계획·검증 범위](docs/TEST_PLAN.md)
-
-> 숫자는 해당 커밋의 **실행 기록**이며 새 코드에서 자동으로 보장되는 최신 수치는 아닙니다. 합성 QA의 Web Push 수신과 실제 운영 도메인·단말에서의 Push 수신도 구분합니다.
+PR #58의 문서 병합 SHA `8f376d1a`에서는 경로 필터에 따라 자동 CI 실행이 없었습니다. [PR #57 로컬 검증 기록](docs/portfolio/SCHEDULE_TEAM_METADATA_BATCH.md) · [발행 소스 일반 CI](https://github.com/developer-sw/jeongeum-band-scheduler/actions/runs/47060718522) · [발행 소스 성능 도구 CI](https://github.com/developer-sw/jeongeum-band-scheduler/actions/runs/47060718444) · [CI 설정](.github/workflows/ci.yaml) · [테스트 계획](docs/TEST_PLAN.md)
 
 ## 운영 배포 현황
 
-- **2026-10-29:** 실제 데이터 이전 및 예약 앱 공개 운영 시작
-- **2026-11-15 기준 운영 구성:** Frontend **rc.8** · Backend **rc.6** · Caddy **rc.3** · PostgreSQL **17.11**
-- 실제 운영 DB의 암호화 백업·PC 독립 복원 및 백업·감시 자동 실행 확인
-- **남은 검증:** 최신 배포 후 CloudWatch 지표·경보 독립 재조회, 실제 운영 origin의 실기기 Push 수신, 새 VM 전체 재해복구, 최신 설정 암호문의 PC 밖 추가 사본
+**2026년 12월 4일 KST 검증 기준**으로 Backend **rc.11**, Frontend **rc.10**, Caddy **rc.3**, PostgreSQL **17.11**, Flyway **V13**입니다.
 
-> 독립적인 DB·선택 설정 복원을 **새 VM 전체 복구 성공** 또는 보장된 RPO/RTO로 확대해 설명하지 않습니다.
+- Backend 중지 시작 후 **16.95초**에 새 Backend가 healthy가 됐고 **18.38초**에 외부 API가 처음 정상 응답했습니다. 교체 중 API 502가 4건 관측됐습니다.
+- 기존 세션과 신규 로그인, 1일·31일 일정, 공연조·알림 조회를 확인했습니다. 배포 전후 독립 DB 복원, 운영 설정 복구본 34파일 대조, 다음 정규 백업과 CloudWatch 지표 수신도 완료했습니다.
+- 운영 일정 조회 지연 분포, 예약 쓰기 성능, JVM GC는 미계측입니다. [실제 배포 관측과 검증 범위](docs/portfolio/PERFORMANCE_PRODUCTION_ROLLOUT.md)
 
-[배포 기록](docs/DEPLOYMENT.md) · [실제 서버 검증](docs/OPERATIONAL_SERVER_VALIDATION.md)
+## 로컬 실행
 
-## 🚀 로컬 실행
+Java 21, Node.js/npm, Linux 컨테이너를 실행하는 Docker Desktop이 필요합니다. 로컬 통합 테스트는 격리된 Testcontainers PostgreSQL과 합성 데이터를 사용합니다. 별도 개발 DB와 설정을 준비하세요. [개발 환경](docs/DEV_ENVIRONMENT.md) · [최초 설정](docs/INITIAL_SETUP.md) · [Backend 실행](backend/README.md) · [Frontend 실행](frontend/README.md)
 
-Java 21 · Node.js/npm · Docker Desktop(Linux 컨테이너) 환경을 사용합니다. 로컬 테스트는 **격리된 Testcontainers PostgreSQL**을 사용하며 기존 실제 회원 데이터를 시험 데이터로 사용하지 않습니다.
-
-기존 데이터가 들어 있던 개발 DB는 운영 공개 후 중지·보존 중입니다. 새로운 환경에서 실행할 때에는 **별도 DB·별도 설정**을 먼저 준비하고, 기존 볼륨이나 데이터를 임의로 초기화하지 마세요.
-
-[환경 준비와 로컬 실행](docs/DEV_ENVIRONMENT.md) · [최초 설정](docs/INITIAL_SETUP.md) · [Backend 실행](backend/README.md) · [Frontend 실행](frontend/README.md)
-
-## 📚 기술 문서
+## 기술 문서
 
 | 주제 | 문서 |
 | --- | --- |
-| 정책·구조 | [프로젝트 전제](docs/PROJECT_CONTEXT.md) · [아키텍처](docs/ARCHITECTURE.md) · [예약 규칙](docs/RESERVATION_RULES.md) |
-| DB·API | [ERD / 트랜잭션](docs/ERD.md) · [API 계약](docs/API.md) · [예약 기초](docs/RESERVATION_FOUNDATION.md) |
-| 변경·교환 | [예약 변경](docs/RESERVATION_CHANGES.md) · [예약 교환](docs/RESERVATION_EXCHANGES.md) · [반복 배정](docs/RECURRING_ASSIGNMENTS.md) |
-| 보안·알림 | [인증](docs/AUTHENTICATION.md) · [회원/팀](docs/MEMBER_TEAM_MANAGEMENT.md) · [Web Push](docs/WEB_PUSH_REMINDERS.md) |
-| 테스트·운영 | [테스트 계획](docs/TEST_PLAN.md) · [배포](docs/DEPLOYMENT.md) · [운영 백업](docs/OPERATIONAL_DATABASE_BACKUPS.md) |
-| **상세 기록 전체** | [이전 README의 기능표·실행 절차·문서·PR 이력 보존본](docs/README_FULL_ARCHIVE_2026-11-15.md) |
-
-## 🔖 개발 이력
-
-전체 PR #1~#42 및 날짜별 기능·검증 기록은 [상세 README 보존본](docs/README_FULL_ARCHIVE_2026-11-15.md#-개발-이력)에 남겼습니다.
-
-- [PR #6](https://github.com/developer-sw/jeongeum-band-scheduler/pull/6): 예약과 PostgreSQL 동시성 검증
-- [PR #10](https://github.com/developer-sw/jeongeum-band-scheduler/pull/10) · [#12](https://github.com/developer-sw/jeongeum-band-scheduler/pull/12): 예약 변경·교환과 원본 보존
-- [PR #17](https://github.com/developer-sw/jeongeum-band-scheduler/pull/17): Web Push·시작 알림·CSRF 경합 보완
-- [PR #23](https://github.com/developer-sw/jeongeum-band-scheduler/pull/23) · [#31](https://github.com/developer-sw/jeongeum-band-scheduler/pull/31): 운영 컨테이너·백업
-- [PR #42](https://github.com/developer-sw/jeongeum-band-scheduler/pull/42): 모바일 UI 수정 및 Docker JDK 빌드 실패 재현·복구
+| 예약·권한 | [예약 동시성](docs/portfolio/RESERVATION_CONCURRENCY_VERIFICATION.md) · [인증·세션](docs/portfolio/AUTH_SESSION_VERIFICATION.md) · [권한·개인정보](docs/portfolio/AUTHORIZATION_PRIVACY_VERIFICATION.md) |
+| 성능 병목 분석 | [최초 성능 기준선](docs/portfolio/PERFORMANCE_BASELINE.md) · [날짜 준비](docs/portfolio/BOOKING_READINESS_BATCH.md) · [공유 잠금](docs/portfolio/SHARED_SCHEDULE_READ.md) · [공연조 일괄 조회](docs/portfolio/SCHEDULE_TEAM_METADATA_BATCH.md) |
+| 성능·운영 결과 | [최종 통합 성능 비교](docs/portfolio/PERFORMANCE_FINAL_COMPARISON.md) · [실제 운영 배포 검증](docs/portfolio/PERFORMANCE_PRODUCTION_ROLLOUT.md) · [배포 이력](docs/DEPLOYMENT.md) |
+| 정책·구조와 개발 이력 | [프로젝트 전제](docs/PROJECT_CONTEXT.md) · [예약 정책](docs/RESERVATION_RULES.md) · [상세 README 보존본](docs/README_FULL_ARCHIVE_2026-11-15.md) |
 
 ---
 
