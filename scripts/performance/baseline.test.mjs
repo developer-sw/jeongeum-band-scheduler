@@ -1,10 +1,36 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { categorize, dayAfter, summarize, trialPlan } from "./baseline.mjs";
+import { categorize, dayAfter, requireFixtureVersion, seedBookings, summarize, trialPlan } from "./baseline.mjs";
 
 const dates = Array.from({ length: 31 }, (_, i) => dayAfter("2026-12-01", i));
 const blocks = Array.from({ length: 22 }, (_, i) => "B" + String(i + 1).padStart(2, "0"));
 const teams = Array.from({ length: 10 }, (_, i) => String(i + 1));
+
+test("the fixture requires exactly Flyway V14", () => {
+  requireFixtureVersion("14");
+  for (const version of ["", "13", "15", "140"]) {
+    assert.throws(() => requireFixtureVersion(version), /Expected Flyway V14/);
+  }
+});
+
+test("six seed cancellations send only the booked version and distinct idempotency keys", async () => {
+  const keys = new Set();
+  const client = {
+    async call(method, path, body, key) {
+      if (path.endsWith("/cancel")) {
+        assert.equal(method, "POST");
+        assert.equal(path, "/api/v1/reservations/42/cancel");
+        assert.deepEqual(body, { expectedVersion: 7 });
+        assert.ok(key);
+        keys.add(key);
+        return { status: 200, data: { status: "CANCELED" } };
+      }
+      return { status: method === "PATCH" ? 200 : 201, data: { id: "42", version: "7" } };
+    },
+  };
+  await seedBookings(Array(39).fill(client), client, teams, dates, blocks);
+  assert.equal(keys.size, 6);
+});
 
 test("a cold-date burst requires the requested date to be open for every reader", () => {
   const lanes = trialPlan("opening", 5, dates, blocks, teams, false);

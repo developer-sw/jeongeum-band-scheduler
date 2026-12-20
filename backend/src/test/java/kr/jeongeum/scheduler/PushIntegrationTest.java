@@ -452,6 +452,38 @@ class PushIntegrationTest {
         assertEquals(1, jdbc.queryForObject("SELECT count(*) FROM notifications WHERE user_id=? AND body IS NOT NULL", Integer.class, next.member().id()));
     }
 
+    @Test void firstDeviceRegistersWhenNoBindingHasBeenDisposed() throws Exception {
+        assertEquals(0, count("push_subscriptions"));
+        JsonNode device = success(owner.client().write("POST", SUBS, body("first-device")), 201);
+        assertTrue(device.get("active").asBoolean());
+        assertTrue(device.get("currentDevice").asBoolean());
+        JsonNode listed = success(owner.client().get(SUBS), 200).get("subscriptions");
+        assertEquals(1, listed.size());
+        assertEquals(device, listed.get(0));
+        assertEquals(1, count("push_subscriptions"));
+    }
+
+    @Test void oneDisposedBindingAlsoBlocksAnUnrelatedMembersFirstDeviceWithoutSigningThemOut() throws Exception {
+        long admin = privacyAdministrator();
+        Person other = person();
+        success(owner.client().write("POST", SUBS, body("departing-device")), 201);
+        closeOwner(admin);
+        assertEquals(1, count("push_subscriptions"));
+        assertEquals(1, jdbc.queryForObject(
+                "SELECT count(*) FROM push_subscriptions WHERE user_id=? AND endpoint IS NULL",
+                Integer.class, owner.member().id()));
+        assertEquals(0, success(other.client().get(SUBS), 200).get("subscriptions").size());
+        assertEquals(0, count("notification_jobs"));
+
+        // No retained endpoint can distinguish a genuinely new device from an erased one.
+        assertError(other.client().write("POST", SUBS, body("never-registered")), 409, "PUSH_PROOF_REQUIRED");
+        assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM push_subscriptions WHERE user_id=?",
+                Integer.class, other.member().id()));
+        assertEquals(0, count("notification_jobs"));
+        assertEquals(Long.toString(other.member().id()),
+                success(other.client().get("/api/v1/auth/me"), 200).get("id").asString());
+    }
+
     @Test void erasedAddressCannotBeReintroducedAsNewWithEitherKeyPairAndExistingBindingsWork() throws Exception {
         long admin = privacyAdministrator();
         Person next = person();
