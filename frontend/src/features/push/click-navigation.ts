@@ -11,10 +11,10 @@ export async function restorePendingPushClick(signal?: AbortSignal) {
   const devices = await getPushDevices(signal);
   if (signal?.aborted) return;
   if (!devices.subscriptions.some((device) => device.active && device.currentDevice && device.id === binding.subscriptionId && device.bindingVersion === binding.bindingVersion)) {
-    await workerBinding(registration, null);
+    await workerBinding(registration, null, binding);
     return;
   }
-  const path = await takePendingPushClick(registration);
+  const path = await takePendingPushClick(registration, binding);
   if (!path || signal?.aborted) return;
   if (`${window.location.pathname}${window.location.search}` !== path) window.location.assign(path);
 }

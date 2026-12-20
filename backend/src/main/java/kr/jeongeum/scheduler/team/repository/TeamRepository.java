@@ -59,11 +59,13 @@ public class TeamRepository {
     }
     public List<TeamMemberResponse> members(long teamId) {
         return jdbc.query("""
-                SELECT r.id, r.name, r.user_id, m.role FROM team_memberships m
+                SELECT r.id, CASE WHEN u.status='WITHDRAWN' THEN '탈퇴 회원' ELSE r.name END AS name,
+                    r.user_id, m.role, COALESCE(u.status='WITHDRAWN',FALSE) AS withdrawn FROM team_memberships m
                 JOIN roster_entries r ON r.id = m.roster_entry_id
+                LEFT JOIN users u ON u.id=r.user_id
                 WHERE m.team_id = ? AND m.status = 'ACTIVE' ORDER BY m.id
                 """, (row, index) -> new TeamMemberResponse(row.getString("id"), row.getString("name"),
-                        row.getString("user_id"), row.getString("role")), teamId);
+                        row.getString("user_id"), row.getString("role"), row.getBoolean("withdrawn")), teamId);
     }
     public Optional<String> roleForUser(long teamId, long userId) {
         return jdbc.query("""
@@ -74,6 +76,16 @@ public class TeamRepository {
     public boolean membershipExists(long teamId, long rosterId) {
         return Boolean.TRUE.equals(jdbc.queryForObject("""
                 SELECT EXISTS(SELECT 1 FROM team_memberships WHERE team_id = ? AND roster_entry_id = ? AND status = 'ACTIVE')
+                """, Boolean.class, teamId, rosterId));
+    }
+    /** Legacy membership flags alone cannot grant a closed account a new role. */
+    public boolean eligibleForLeadership(long teamId, long rosterId) {
+        return Boolean.TRUE.equals(jdbc.queryForObject("""
+                SELECT EXISTS(SELECT 1 FROM team_memberships m
+                    JOIN roster_entries r ON r.id=m.roster_entry_id
+                    LEFT JOIN users u ON u.id=r.user_id
+                    WHERE m.team_id=? AND r.id=? AND m.status='ACTIVE'
+                      AND (r.user_id IS NULL OR u.status<>'WITHDRAWN'))
                 """, Boolean.class, teamId, rosterId));
     }
     public void addMember(long teamId, long rosterId, Instant now) {

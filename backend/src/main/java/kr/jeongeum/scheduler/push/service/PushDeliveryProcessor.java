@@ -41,13 +41,18 @@ public class PushDeliveryProcessor {
         if (claimed==null || !claimed.exists()) { return false; }
         if (claimed.delivery().isEmpty()) { return true; }
         PushDelivery delivery=claimed.delivery().get(); PushSender.Result result;
-        try { result=sender.send(delivery); }
+        try {
+            result = sender.send(delivery, () -> Boolean.TRUE.equals(transactions.execute(status -> {
+                guard.lock();
+                return deliveries.valid(delivery.jobId(), lease, now()).filter(delivery::equals).isPresent();
+            })));
+        }
         catch (RuntimeException failure) { result=PushSender.Result.transientFailure("PUSH_SENDER_UNAVAILABLE"); }
         PushSender.Result outcome=result;
         transactions.executeWithoutResult(status -> {
             guard.lock(); Instant now=now();
             // Logout/rebinding/cancellation while the external request was in flight cannot resurrect the job.
-            if (deliveries.valid(delivery.jobId(),lease,now).isEmpty()) {
+            if (outcome.status() == -1 || deliveries.valid(delivery.jobId(),lease,now).isEmpty()) {
                 deliveries.cancel(delivery.jobId(),lease,now,"DELIVERY_NO_LONGER_VALID"); return;
             }
             int code=outcome.status();

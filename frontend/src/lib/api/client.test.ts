@@ -1,10 +1,10 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ApiError, apiRequest, onApiAccessError, resetApiSession } from "./client";
+import { ApiError, apiRequest, bindApiActor, onApiAccessError, resetApiSession } from "./client";
 
 const meta = { serverTime: "2026-10-09T14:00:00+09:00", timeZone: "Asia/Seoul" };
 const json = (payload: unknown, status = 200) => Response.json(payload, { status });
 
-afterEach(() => { resetApiSession(); vi.unstubAllGlobals(); });
+afterEach(() => { bindApiActor(null); resetApiSession(); vi.unstubAllGlobals(); });
 
 function deferred<T>() {
   let resolve!: (value: T) => void;
@@ -12,6 +12,40 @@ function deferred<T>() {
   const promise = new Promise<T>((yes, no) => { resolve = yes; reject = no; });
   return { promise, resolve, reject };
 }
+
+describe("browser principal changes", () => {
+  it("does not silently refresh the previous account from the new cookie", async () => {
+    bindApiActor("101");
+    const calls = vi.fn().mockResolvedValue(json({ error: { code: "SESSION_CHANGED" } }, 401));
+    vi.stubGlobal("fetch", calls);
+    await expect(apiRequest("/api/v1/auth/me")).rejects.toMatchObject({ code: "SESSION_CHANGED" });
+    expect(new Headers(calls.mock.calls[0][1].headers).get("X-Jeongeum-Actor")).toBe("101");
+  });
+  it("rejects the previous tab at token preparation without sending its logout", async () => {
+    bindApiActor("101");
+    const calls = vi.fn().mockResolvedValue(json({ error: { code: "SESSION_CHANGED" } }, 401));
+    vi.stubGlobal("fetch", calls);
+    await expect(apiRequest("/api/v1/auth/logout", { method: "POST" })).rejects.toMatchObject({ code: "SESSION_CHANGED" });
+    expect(calls).toHaveBeenCalledOnce();
+    expect(calls.mock.calls[0][0]).toBe("/api/v1/auth/csrf");
+    expect(new Headers(calls.mock.calls[0][1].headers).get("X-Jeongeum-Actor")).toBe("101");
+  });
+  it("pins the displayed member and drops a pending write before the next account", async () => {
+    bindApiActor("101");
+    const pending = deferred<Response>();
+    const calls = vi.fn().mockImplementation((path: string) => path.endsWith("/csrf")
+      ? pending.promise : Promise.resolve(new Response(null, { status: 204 })));
+    vi.stubGlobal("fetch", calls);
+    const old = apiRequest("/api/v1/reservations/1/cancel", { method: "POST" });
+    expect(new Headers(calls.mock.calls[0][1].headers).get("X-Jeongeum-Actor")).toBe("101");
+    bindApiActor("102");
+    pending.resolve(json({ data: { headerName: "X-CSRF-TOKEN", token: "synthetic" }, meta }));
+    await expect(old).rejects.toMatchObject({ name: "AbortError" });
+    expect(calls).toHaveBeenCalledTimes(1);
+    await apiRequest("/api/v1/auth/logout", { method: "POST" });
+    expect(new Headers(calls.mock.calls.at(-1)?.[1].headers).get("X-Jeongeum-Actor")).toBe("102");
+  });
+});
 
 describe("same-origin API requests", () => {
   it("shares one initial CSRF fetch across simultaneous mutations but fetches afresh for the next write", async () => {

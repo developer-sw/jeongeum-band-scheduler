@@ -54,6 +54,20 @@ interface CsrfFlight {
 }
 
 let sessionEpoch = 0;
+let actorId: string | null = null;
+
+/** A stale tab can share another account's cookie. Only the server may authorize the principal. */
+export function bindApiActor(next: string | null) {
+  if (actorId !== next) resetApiSession();
+  actorId = next;
+}
+/** Pin preparatory work (such as a browser permission prompt) to the initiating session. */
+export function captureApiSession() {
+  const epoch = sessionEpoch;
+  return (signal?: AbortSignal) => checkCurrent(epoch, signal);
+}
+export function currentApiActor() { return actorId; }
+
 let csrfFlight: CsrfFlight | null = null;
 let sessionTransitionEpoch: number | null = null;
 
@@ -114,11 +128,13 @@ async function readResponse<T>(response: Response, signal?: AbortSignal, epoch =
 }
 
 async function fetchCsrfToken(signal: AbortSignal, epoch: number): Promise<CsrfToken> {
+  const headers = new Headers({ Accept: "application/json" });
+  if (actorId) headers.set("X-Jeongeum-Actor", actorId);
   const response = await fetch("/api/v1/auth/csrf", {
     credentials: "same-origin",
     cache: "no-store",
     redirect: "error",
-    headers: { Accept: "application/json" },
+    headers,
     signal,
   });
   const result = await readResponse<CsrfToken>(response, signal, epoch);
@@ -194,6 +210,8 @@ export async function apiRequest<T>(
   options.signal?.throwIfAborted();
   const headers = new Headers(options.headers);
   headers.set("Accept", "application/json");
+  // Capture the screen's actor before obtaining a token. A different cookie must never retarget this intent.
+  if (actorId) headers.set("X-Jeongeum-Actor", actorId);
   const rotatesSession = method === "POST" && (path === "/api/v1/auth/login" || path === "/api/v1/auth/logout");
   if (method !== "GET" && sessionTransitionEpoch !== null) {
     throw new DOMException("Authentication is changing. Request again after it completes.", "AbortError");

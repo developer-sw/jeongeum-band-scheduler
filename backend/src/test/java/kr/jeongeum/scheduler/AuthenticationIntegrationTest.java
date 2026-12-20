@@ -30,6 +30,9 @@ import kr.jeongeum.scheduler.member.repository.MemberRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -73,6 +76,64 @@ class AuthenticationIntegrationTest {
     @Autowired ObjectMapper json;
     @Autowired SessionRepository<?> sessions;
     @Autowired ApplicationContext application;
+
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = {"MEMBER_REQUEST", "ADMIN_DECISION"})
+    void defaultWithdrawalClosesOnlyTheConfirmedMemberWithoutAutomaticInvitationDisposal(String reason) throws Exception {
+        assertEquals(0, application.getBeansOfType(kr.jeongeum.scheduler.invitation.service.InvitationExpiryWorker.class).size());
+        JsonNode issued = issue(administrator, null, null);
+        assertFalse(jdbc.queryForObject("SELECT disposal_managed FROM invitation_codes WHERE id=?", Boolean.class, id(issued)));
+        String login = uniqueLogin();
+        Client member = new Client();
+        var registered = register(member, issued, login, password);
+        assertEquals(201, registered.statusCode());
+        long target = id(data(registered));
+        assertEquals(200, member.login(login, password).statusCode());
+        JsonNode other = issue(administrator, null, null);
+        assertEquals(204, administrator.mutate("DELETE", "/api/v1/invitations/" + id(other), Map.of()).statusCode());
+        // Ordinary consumption and revocation are separate from explicit withdrawal.
+        assertEquals(2, jdbc.queryForObject("""
+                SELECT count(*) FROM invitation_codes WHERE id IN (?, ?) AND NOT disposal_managed
+                  AND disposed_at IS NULL AND recipient_name IS NOT NULL AND code_digest IS NOT NULL
+                """, Integer.class, id(issued), id(other)));
+
+        String path = "/api/v1/users/" + target + "/withdraw";
+        var body = new java.util.HashMap<String, Object>();
+        body.put("expectedVersion", 0);
+        if (reason != null) { body.put("reason", reason); }
+        assertError(member.mutate("POST", path, body), 403, "FORBIDDEN");
+        var closed = administrator.mutate("POST", path, body);
+        assertEquals(200, closed.statusCode());
+        assertEquals("WITHDRAWN", data(closed).get("status").asString());
+        assertError(member.get("/api/v1/auth/me"), 401, "AUTHENTICATION_REQUIRED");
+        assertTrue(jdbc.queryForObject("""
+                SELECT u.status='WITHDRAWN' AND u.version=1 AND u.global_role='MEMBER'
+                  AND u.login_id IS NULL AND u.password_hash IS NULL AND u.display_name IS NULL
+                  AND r.name IS NULL AND r.signup_global_role='MEMBER'
+                  AND i.disposed_at IS NOT NULL AND i.recipient_name IS NULL AND i.code_digest IS NULL
+                FROM users u JOIN roster_entries r ON r.user_id=u.id
+                JOIN invitation_codes i ON i.roster_entry_id=r.id AND i.used_by=u.id
+                WHERE u.id=? AND i.id=?
+                """, Boolean.class, target, id(issued)));
+        assertTrue(jdbc.queryForObject("""
+                SELECT revoked_at IS NOT NULL AND disposed_at IS NULL AND recipient_name IS NOT NULL
+                  AND code_digest IS NOT NULL FROM invitation_codes WHERE id=?
+                """, Boolean.class, id(other)));
+        var next = register(new Client(), issue(administrator, null, null), login, password);
+        assertEquals(201, next.statusCode());
+        assertNotEquals(target, id(data(next)));
+        assertError(member.get("/api/v1/auth/me"), 401, "AUTHENTICATION_REQUIRED");
+    }
+
+    @Test
+    void defaultWithdrawalStillProtectsTheLastAdministrator() throws Exception {
+        assertError(administrator.mutate("POST", "/api/v1/users/" + admin.id() + "/withdraw",
+                Map.of("expectedVersion", admin.version())), 409, "LAST_GLOBAL_ADMIN");
+        assertEquals(admin, members.findById(admin.id()).orElseThrow());
+        assertEquals(200, administrator.get("/api/v1/auth/me").statusCode());
+        assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM lifecycle_operations", Integer.class));
+    }
 
     private String password;
     private Member admin;
@@ -233,7 +294,7 @@ class AuthenticationIntegrationTest {
         assertError(administrator.get("/api/v1/invitations"), 403, "FORBIDDEN");
         assertError(administrator.mutate("POST", "/api/v1/invitations", Map.of("recipientName", "합성 대상")),
                 403, "FORBIDDEN");
-        jdbc.update("UPDATE users SET status = 'WITHDRAWN', version = version + 1 WHERE id = ?", admin.id());
+        AccountStatusFixture.close(jdbc, admin.id(), "WITHDRAWN");
         String oldCookie = administrator.cookie();
         assertError(administrator.get("/api/v1/auth/me"), 403, "INACTIVE_USER");
         assertNull(sessions.findById(decodeCookie(oldCookie)));
@@ -473,6 +534,7 @@ class AuthenticationIntegrationTest {
         HttpResponse<String> send(String method, String path, Object body, JsonNode csrf) throws Exception {
             var builder = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + path))
                     .timeout(Duration.ofSeconds(20));
+            if (path.endsWith("/withdraw")) { builder.header("Idempotency-Key", UUID.randomUUID().toString()); }
             if (csrf != null) { builder.header(csrf.get("headerName").asString(), csrf.get("token").asString()); }
             if (body != null) { builder.header("Content-Type", "application/json"); }
             builder.method(method, body == null ? HttpRequest.BodyPublishers.noBody()

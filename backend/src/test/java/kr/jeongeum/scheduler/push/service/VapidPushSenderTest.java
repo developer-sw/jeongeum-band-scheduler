@@ -77,7 +77,7 @@ class VapidPushSenderTest {
         assertFalse(new PushSettings(true,publicKey(key),"","mailto:synthetic@example.invalid").enabled());
         assertFalse(new PushSettings(true,publicKey(key),privateKey(key),"file:///local").enabled());
         PushSettings disabled=new PushSettings(true,"invalid","invalid","mailto:synthetic@example.invalid"); assertNull(disabled.publicKey());
-        assertEquals("PUSH_DISABLED",new VapidPushSender(disabled,json,Clock.fixed(NOW,ZoneOffset.UTC)).send(delivery(key,"IMPORTANT_NOTICE",null,"본문")).errorCode());
+        assertEquals("PUSH_DISABLED",new VapidPushSender(disabled,json,Clock.fixed(NOW,ZoneOffset.UTC)).send(delivery(key,"IMPORTANT_NOTICE",null,"본문"), () -> false).errorCode());
     }
     @Test void retryAfterSupportsSecondsDateAndBoundsInvalidOrExtremeInput() {
         assertEquals(Duration.ofSeconds(120),VapidPushSender.retryAfter("120",NOW));

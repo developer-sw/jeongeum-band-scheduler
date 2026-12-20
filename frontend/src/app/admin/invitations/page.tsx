@@ -1,7 +1,7 @@
 "use client";
 
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { AppShell } from "@/components/app-shell";
 import { Field, FormError, SessionGate, inputClass, primaryButton, secondaryButton } from "@/components/auth-ui";
@@ -14,6 +14,7 @@ import { useEphemeralState } from "@/features/auth/use-ephemeral-state";
 import { useSession } from "@/features/auth/session-provider";
 import { refreshDirectory, rosterQuery } from "@/features/directory/queries";
 import { QueryState } from "@/components/directory-ui";
+import { invitationDisplay } from "@/features/auth/invitation-display";
 import { invitationInput } from "@/features/auth/invitation-input";
 
 const labels: Record<Invitation["status"], string> = { AVAILABLE: "사용 가능", USED: "가입 완료", EXPIRED: "만료", REVOKED: "해지" };
@@ -23,15 +24,42 @@ function InvitationManager() {
   const client = useQueryClient(); const action = useTransientAction();
   const { member } = useSession(); const roster = useQuery(rosterQuery(member!.id));
   const [rosterEntryId, setRosterEntryId] = useState(""); const [expiresAt, setExpiresAt] = useState("");
-  const [issued, setIssued] = useEphemeralState<IssuedInvitation | null>(null); const [copyMessage, setCopyMessage] = useEphemeralState<string | null>(null);
-  const [validation, setValidation] = useState<string | null>(null); const [revokeTarget, setRevokeTarget] = useState<Invitation | null>(null);
+  const [issuedOnce, setIssued] = useEphemeralState<IssuedInvitation | null>(null); const [copyMessage, setCopyMessage] = useEphemeralState<string | null>(null);
+  const [validation, setValidation] = useState<string | null>(null); const [revokeId, setRevokeId] = useState<string | null>(null);
   const query = useInfiniteQuery({
-    queryKey: ["admin", "invitations"], initialPageParam: null as string | null,
+    queryKey: ["admin", "invitations", member!.id], initialPageParam: null as string | null,
     queryFn: ({ pageParam, signal }) => getInvitations(pageParam, signal),
     getNextPageParam: (page) => page?.meta.nextCursor ?? undefined,
     retry: false,
   });
-  const pendingRoster = (roster.data ?? []).filter((entry) => !entry.userId);
+  const verified = !roster.error && !query.error && !roster.isPending && !query.isPending;
+  const [reviewedAt, setReviewedAt] = useState(Date.now);
+  const asOf = Math.max(reviewedAt, query.dataUpdatedAt, Date.parse(query.data?.pages[0]?.meta.serverTime ?? "") || 0);
+  const { pendingRoster, items, visible: issued, nextExpiry } = invitationDisplay(
+    verified ? roster.data ?? [] : [], verified ? query.data?.pages.flatMap((page) => page?.data.items ?? []) ?? [] : [], issuedOnce, asOf,
+  );
+  const discardCode = issuedOnce && (Date.parse(issuedOnce.expiresAt) <= asOf
+    || items.some((item) => item.id === issuedOnce.id && (item.withdrawn || item.status !== "AVAILABLE")));
+  useEffect(() => {
+    if (!discardCode) return;
+    const timer = window.setTimeout(() => { setIssued(null); setCopyMessage(null); }, 0);
+    return () => window.clearTimeout(timer);
+  }, [discardCode, setIssued, setCopyMessage]);
+  useEffect(() => {
+    const deadline = Math.min(nextExpiry, issuedOnce ? Date.parse(issuedOnce.expiresAt) : Infinity);
+    if (!Number.isFinite(deadline) || deadline <= asOf) return;
+    const delay = Math.min(deadline - asOf, 2_147_483_647);
+    const update = () => setReviewedAt((last) => Math.max(last, Date.now()));
+    const timer = window.setTimeout(() => setReviewedAt((last) => Math.max(last, asOf + delay, Date.now())), delay);
+    window.addEventListener("pageshow", update);
+    document.addEventListener("visibilitychange", update);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener("pageshow", update);
+      document.removeEventListener("visibilitychange", update);
+    };
+  }, [asOf, nextExpiry, issuedOnce]);
+  const revokeTarget = items.find((item) => item.id === revokeId && item.manageable);
 
   async function issue(event?: React.FormEvent<HTMLFormElement>, replacement?: Invitation) {
     event?.preventDefault(); const selected = pendingRoster.find((entry) => entry.id === rosterEntryId);
@@ -53,12 +81,12 @@ function InvitationManager() {
   async function revoke() {
     if (!revokeTarget) return;
     const done = await action.run(async (signal) => { await revokeInvitation(revokeTarget.id, signal); return true; });
-    setRevokeTarget(null);
+    setRevokeId(null);
     if (done) { setIssued(null); await refreshDirectory(client); }
   }
 
   async function copy() {
-    if (!issued) return;
+    if (!issued || !(Date.parse(issued.expiresAt) > Date.now())) return;
     try { await navigator.clipboard.writeText(issued.token); setCopyMessage("초대 코드를 복사했어요."); }
     catch { setCopyMessage("복사하지 못했어요. 아래 코드를 직접 선택해 복사해 주세요."); }
   }
@@ -71,9 +99,9 @@ function InvitationManager() {
       <div className="sm:col-span-2"><QueryState pending={roster.isPending} error={roster.error} retry={() => void roster.refetch()} />{!roster.isPending && !roster.error && !pendingRoster.length && <p className="mb-3 text-sm leading-7">초대할 명단이 없어요. 회원 관리에서 가입 전 명단을 먼저 등록해 주세요.</p>}<FormError message={validation ?? action.error} /></div><button type="submit" className={`${primaryButton} justify-self-start`} disabled={action.pending || !rosterEntryId || Boolean(roster.error)}>{action.pending ? "처리하는 중…" : "개인 초대 발급"}</button>
     </form>
     {issued && <section aria-labelledby="issued-title" className="rounded-3xl border-2 border-yellow p-6 sm:p-8"><h2 id="issued-title" className="text-lg font-bold">{issued.recipientName}님의 새 초대</h2><p className="mt-2 text-sm leading-7">명단 #{issued.rosterEntryId ?? "미연결"} · 만료: {dateLabel(issued.expiresAt)}. 화면을 닫거나 이동하면 코드를 다시 볼 수 없어요. 필요한 사람에게 직접 전달해 주세요.</p><label htmlFor="issued-token" className="mt-5 mb-2 block text-sm font-semibold">초대 코드</label><textarea id="issued-token" readOnly autoComplete="off" spellCheck={false} rows={2} value={issued.token} className={`${inputClass} break-all font-mono text-sm`} /><div className="mt-4 flex flex-wrap gap-3"><button type="button" className={primaryButton} onClick={() => void copy()}>초대 코드 복사</button><button type="button" className={secondaryButton} onClick={() => { setIssued(null); setCopyMessage(null); }}>코드 닫기</button></div>{copyMessage && <p role="status" className="mt-3 text-sm">{copyMessage}</p>}</section>}
-    {revokeTarget && <section role="alert" className="rounded-xl border border-navy/20 p-5"><h2 className="font-bold">{revokeTarget.recipientName}님의 초대를 해지할까요?</h2><p className="mt-2 text-sm">해지하면 이 코드로 가입할 수 없어요.</p><div className="mt-4 flex gap-3"><button type="button" className={primaryButton} disabled={action.pending} onClick={() => void revoke()}>초대 해지</button><button type="button" className={secondaryButton} disabled={action.pending} onClick={() => setRevokeTarget(null)}>취소</button></div></section>}
-    <section aria-labelledby="list-title"><h2 id="list-title" className="mb-5 text-xl font-bold">초대 목록</h2>{query.isPending ? <p role="status">목록을 불러오고 있어요.</p> : query.isError ? <><FormError message={authErrorMessage(query.error)} /><button type="button" className={`${secondaryButton} mt-4`} onClick={() => void query.refetch()}>다시 불러오기</button></> : <>
-      {query.data.pages.every((page) => !page?.data.items.length) ? <p className="rounded-xl bg-paper p-5 text-sm text-navy-soft">아직 발급한 초대가 없어요.</p> : <ul className="space-y-3">{query.data.pages.flatMap((page) => page?.data.items ?? []).map((item) => <li key={item.id} className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-navy/15 p-5"><div className="min-w-0"><h3 className="font-semibold break-words">{item.recipientName} <span className="ml-2 rounded-full bg-paper px-3 py-1 text-xs font-medium">{labels[item.status]}</span></h3><p className="mt-2 text-xs leading-6 text-navy-soft">초대 #{item.id} · 명단 {item.rosterEntryId ? `#${item.rosterEntryId}` : "이전 초대·미연결"} · 발급 {dateLabel(item.createdAt)} · 만료 {dateLabel(item.expiresAt)}{item.usedBy && ` · 가입 계정 #${item.usedBy}`}</p></div>{(item.status === "AVAILABLE" || item.status === "EXPIRED") && <div className="flex flex-wrap gap-2"><button type="button" className={secondaryButton} disabled={action.pending} onClick={() => void issue(undefined, item)} aria-label={`${item.recipientName} 초대 #${item.id} 재발급`}>재발급</button><button type="button" className={secondaryButton} disabled={action.pending} onClick={() => setRevokeTarget(item)} aria-label={`${item.recipientName} 초대 #${item.id} 해지`}>해지</button></div>}</li>)}</ul>}
+    {revokeTarget && <section role="alert" className="rounded-xl border border-navy/20 p-5"><h2 className="font-bold">{revokeTarget.recipientName}님의 초대를 해지할까요?</h2><p className="mt-2 text-sm">해지하면 이 코드로 가입할 수 없어요.</p><div className="mt-4 flex gap-3"><button type="button" className={primaryButton} disabled={action.pending} onClick={() => void revoke()}>초대 해지</button><button type="button" className={secondaryButton} disabled={action.pending} onClick={() => setRevokeId(null)}>취소</button></div></section>}
+    <section aria-labelledby="list-title"><h2 id="list-title" className="mb-5 text-xl font-bold">초대 목록</h2>{query.isPending || roster.isPending ? <p role="status">목록을 불러오고 있어요.</p> : query.isError || roster.isError ? <><FormError message={authErrorMessage(query.error ?? roster.error)} /><button type="button" className={`${secondaryButton} mt-4`} onClick={() => { void query.refetch(); void roster.refetch(); }}>다시 불러오기</button></> : <>
+      {!items.length ? <p className="rounded-xl bg-paper p-5 text-sm text-navy-soft">아직 발급한 초대가 없어요.</p> : <ul className="space-y-3">{items.map((item) => <li key={item.id} className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-navy/15 p-5"><div className="min-w-0"><h3 className="font-semibold break-words">{item.recipientName} <span className="ml-2 rounded-full bg-paper px-3 py-1 text-xs font-medium">{labels[item.status]}</span></h3>{!item.withdrawn && <p className="mt-2 text-xs leading-6 text-navy-soft">초대 #{item.id} · 명단 {item.rosterEntryId ? `#${item.rosterEntryId}` : "이전 초대·미연결"} · 발급 {dateLabel(item.createdAt)} · 만료 {dateLabel(item.expiresAt)}{item.usedBy && ` · 가입 계정 #${item.usedBy}`}</p>}</div>{item.manageable && <div className="flex flex-wrap gap-2"><button type="button" className={secondaryButton} disabled={action.pending} onClick={() => void issue(undefined, item)} aria-label={`${item.recipientName} 초대 #${item.id} 재발급`}>재발급</button><button type="button" className={secondaryButton} disabled={action.pending} onClick={() => setRevokeId(item.id)} aria-label={`${item.recipientName} 초대 #${item.id} 해지`}>해지</button></div>}</li>)}</ul>}
       {query.hasNextPage && <button type="button" className={`${secondaryButton} mt-5`} disabled={query.isFetchingNextPage} onClick={() => void query.fetchNextPage()}>{query.isFetchingNextPage ? "불러오는 중…" : "더 보기"}</button>}
     </>}</section>
   </div>;

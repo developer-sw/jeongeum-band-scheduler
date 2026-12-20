@@ -13,7 +13,7 @@ export function lifecycleErrorMessage(error: unknown): string {
     if (error.code === "IDEMPOTENCY_KEY_REUSED") return "이전 요청과 내용이 달라요. 최신 상태를 확인한 뒤 다시 진행해 주세요.";
     if (error.code === "DATA_CONFLICT") return "저장 충돌로 처리되지 않았어요. 최신 회원·팀 상태를 확인한 뒤 직접 다시 시도해 주세요.";
     if (["LOCK_TIMEOUT", "LOCK_ACQUISITION_TIMEOUT", "LIFECYCLE_TEMPORARILY_UNAVAILABLE"].includes(error.code)) return "다른 작업이 처리 중이에요. 잠시 후 같은 요청 결과 다시 확인을 눌러 주세요.";
-    if (error.status === 400) return "대상과 버전, 사유 길이를 확인해 주세요.";
+    if (error.status === 400) return "대상과 버전, 사유 선택을 확인해 주세요.";
     if (error.status === 429) return "요청이 많아요. 잠시 후 직접 다시 시도해 주세요.";
   }
   return "처리 결과를 확인하지 못했어요. 실패로 단정하지 말고 같은 요청 결과 다시 확인을 눌러 주세요.";

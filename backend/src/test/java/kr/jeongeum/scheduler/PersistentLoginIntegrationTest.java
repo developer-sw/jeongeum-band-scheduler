@@ -52,7 +52,10 @@ import tools.jackson.databind.ObjectMapper;
 
 @Testcontainers
 @ActiveProfiles("local")
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
+        properties = {"jeongeum.privacy.enabled=true", "jeongeum.recurring.worker.enabled=false",
+                "jeongeum.exchange.worker.enabled=false", "jeongeum.reminder.worker.enabled=false",
+                "jeongeum.push.worker.enabled=false", "jeongeum.push.enabled=false"})
 @Timeout(90)
 class PersistentLoginIntegrationTest {
     private static final int PERSISTENT_SECONDS = 90 * 24 * 60 * 60;
@@ -83,7 +86,8 @@ class PersistentLoginIntegrationTest {
 
     @BeforeEach
     void setup() {
-        jdbc.execute("TRUNCATE invitation_codes, users, spring_session RESTART IDENTITY CASCADE");
+        // The shared application keeps its login limits by member ID across test methods.
+        jdbc.execute("TRUNCATE invitation_codes, users, spring_session CONTINUE IDENTITY CASCADE");
         password = UUID.randomUUID().toString();
         member = members.insert("fixture-" + UUID.randomUUID().toString().substring(0, 16),
                 passwords.encode(password), "합성 로그인 유지 회원", "MEMBER", Instant.now()).orElseThrow();
@@ -199,7 +203,7 @@ class PersistentLoginIntegrationTest {
             jdbc.update("UPDATE users SET status = 'ACTIVE', version = version + 1 WHERE id = ?", member.id());
             Client client = login(new Client(port));
             String cookie = client.cookie();
-            jdbc.update("UPDATE users SET status = ?, version = version + 1 WHERE id = ?", status, member.id());
+            AccountStatusFixture.close(jdbc, member.id(), status);
             var rejected = client.get("/api/v1/auth/me");
             assertError(rejected, 403, "INACTIVE_USER");
             assertDeletionCookie(rejected);
@@ -339,6 +343,37 @@ class PersistentLoginIntegrationTest {
                 """, Integer.class));
     }
 
+    @Test
+    void anonymousExpiryCannotRemoveAnotherPrincipalsNinetyDaySessionOrLeaveAttributes() throws Exception {
+        // Also exercisable on a PostgreSQL fixture without the optional statistics extension.
+        var visitor = new Client(port);
+        assertEquals(200, visitor.get("/api/v1/health").statusCode());
+        assertError(visitor.get("/api/v1/auth/me"), 401, "AUTHENTICATION_REQUIRED");
+        assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM spring_session", Integer.class));
+        visitor.csrf();
+        String guest = decodeCookie(visitor.cookie());
+        visitor.csrf();
+        assertEquals(guest, decodeCookie(visitor.cookie()));
+        assertEquals(1, jdbc.queryForObject("SELECT count(*) FROM spring_session", Integer.class));
+        org.springframework.session.Session guestSession = sessions.findById(guest);
+        assertNotNull(guestSession);
+        assertEquals(Duration.ofMinutes(30), guestSession.getMaxInactiveInterval());
+        var signedIn = login(new Client(port));
+        String memberSession = decodeCookie(signedIn.cookie());
+        ageSession(guest, Duration.ofSeconds(1801), 1800);
+        sessions.cleanUpExpiredSessions();
+        assertEquals(1, jdbc.queryForObject("SELECT count(*) FROM spring_session", Integer.class));
+        assertNull(sessions.findById(guest));
+        org.springframework.session.Session retained = sessions.findById(memberSession);
+        assertNotNull(retained);
+        assertEquals(Duration.ofDays(90), retained.getMaxInactiveInterval());
+        assertEquals(200, signedIn.get("/api/v1/auth/me").statusCode());
+        assertEquals(0, jdbc.queryForObject("""
+                SELECT count(*) FROM spring_session_attributes a LEFT JOIN spring_session s
+                ON a.session_primary_id = s.primary_id WHERE s.primary_id IS NULL
+                """, Integer.class));
+    }
+
     private void reportSessionSql(String scenario) {
         // Read counters before issuing test-side queries against the session tables.
         var counts = jdbc.queryForMap("""
@@ -372,6 +407,66 @@ class PersistentLoginIntegrationTest {
         System.out.printf(Locale.ROOT, "SESSION_AUDIT ok=1 invalid=10 limited=1 meanInvalidMs=%.2f limitedMs=%.2f okMs=%.2f%n",
                 (rejected - started) / 10_000_000.0, (limited - rejected) / 1_000_000.0,
                 (finished - admitted) / 1_000_000.0);
+    }
+
+    @Test
+    @Timeout(240)
+    void reusedLoginNeverReactivatesAStoredCookieAcrossWebRestarts() throws Exception {
+        String oldCookie;
+        JsonNode oldToken;
+        try (WebProcess first = startWebProcess()) {
+            Client original = login(new Client(first.port));
+            oldToken = original.csrf();
+            oldCookie = original.cookie();
+            ageSession(decodeCookie(oldCookie), Duration.ofDays(45), PERSISTENT_SECONDS);
+            assertSafeProcessLogs(first.stop(), oldCookie, decodeCookie(oldCookie));
+        }
+        var admin = members.insert("fixture-admin", passwords.encode(password), "합성 관리자", "GLOBAL_ADMIN",
+                Instant.now()).orElseThrow();
+        var manager = new Client(port);
+        assertEquals(200, manager.mutate("POST", "/api/v1/auth/login",
+                Map.of("loginId", admin.loginId(), "password", password)).statusCode());
+        var closure = manager.mutate("POST", "/api/v1/users/" + member.id() + "/withdraw",
+                Map.of("expectedVersion", member.version(), "reason", "ADMIN_DECISION"));
+        assertEquals(200, closure.statusCode());
+        assertNull(sessions.findById(decodeCookie(oldCookie)));
+        var invitation = manager.mutate("POST", "/api/v1/invitations", Map.of("recipientName", "합성 새 명단"));
+        assertEquals(201, invitation.statusCode());
+        String token = data(invitation).get("token").asString();
+        String newPassword = UUID.randomUUID().toString();
+        var registered = new Client(port).mutate("POST", "/api/v1/auth/register",
+                Map.of("loginId", member.loginId(), "password", newPassword,
+                        "invitationToken", token, "displayName", "합성 새 계정"));
+        assertEquals(201, registered.statusCode());
+        String nextId = data(registered).get("id").asString();
+        assertFalse(nextId.equals(Long.toString(member.id())));
+        var signedIn = new Client(port);
+        assertEquals(200, signedIn.mutate("POST", "/api/v1/auth/login",
+                Map.of("loginId", member.loginId(), "password", newPassword)).statusCode());
+        String newCookie = signedIn.cookie();
+        assertFalse(oldCookie.equals(newCookie));
+        try (WebProcess second = startWebProcess()) {
+            var previous = new Client(second.port, oldCookie);
+            assertError(previous.get("/api/v1/auth/me"), 401, "AUTHENTICATION_REQUIRED");
+            assertError(new Client(second.port, oldCookie).send("POST", "/api/v1/auth/logout", Map.of(), oldToken),
+                    403, "CSRF_INVALID");
+            var switched = new Client(second.port, newCookie);
+            switched.expectedActor = Long.toString(member.id());
+            assertError(switched.get("/api/v1/auth/csrf"), 401, "SESSION_CHANGED");
+            var recovered = new Client(second.port, newCookie);
+            var me = recovered.get("/api/v1/auth/me");
+            assertEquals(200, me.statusCode());
+            assertEquals(nextId, data(me).get("id").asString());
+            assertEquals("MEMBER", data(me).get("globalRole").asString());
+            assertEquals(0, data(me).get("teamMemberships").size());
+            assertTrue(newCookie.equals(persistentCookie(me)));
+            assertPersistentMetadata(decodeCookie(newCookie));
+            assertNull(sessions.findById(decodeCookie(oldCookie)));
+            String output = second.stop();
+            assertSafeProcessLogs(output, oldCookie, decodeCookie(oldCookie));
+            assertSafeProcessLogs(output, newCookie, decodeCookie(newCookie));
+            assertFalse(output.contains(newPassword) || output.contains(token) || output.contains(member.loginId()));
+        }
     }
 
     private Client login(Client client) throws Exception {
@@ -453,6 +548,9 @@ class PersistentLoginIntegrationTest {
                 System.getProperty("os.name").toLowerCase(Locale.ROOT).contains("windows") ? "java.exe" : "java");
         ProcessBuilder builder = new ProcessBuilder(java.toString(), "-jar",
                 "build/libs/jeongeum-band-scheduler-backend-0.0.1-SNAPSHOT.jar", "--spring.profiles.active=local",
+                "--jeongeum.push.enabled=false", "--jeongeum.push.worker.enabled=false",
+                "--jeongeum.exchange.worker.enabled=false", "--jeongeum.recurring.worker.enabled=false",
+                "--jeongeum.reminder.worker.enabled=false", "--jeongeum.privacy.enabled=false",
                 "--server.address=127.0.0.1", "--server.port=" + childPort);
         builder.redirectErrorStream(true);
         builder.environment().put("APP_DB_URL", POSTGRES.getJdbcUrl());
@@ -532,6 +630,7 @@ class PersistentLoginIntegrationTest {
 
     private final class Client {
         private final int targetPort;
+        private String expectedActor;
         private final CookieManager cookies = new CookieManager(null, CookiePolicy.ACCEPT_ALL);
         private final HttpClient client = HttpClient.newBuilder().cookieHandler(cookies)
                 .connectTimeout(Duration.ofSeconds(10)).build();
@@ -558,6 +657,8 @@ class PersistentLoginIntegrationTest {
         }
         HttpResponse<String> send(String method, String path, Object body, JsonNode csrf) throws Exception {
             var builder = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + targetPort + path)).timeout(Duration.ofSeconds(20));
+            if (expectedActor != null) { builder.header("X-Jeongeum-Actor", expectedActor); }
+            if (path.endsWith("/withdraw")) { builder.header("Idempotency-Key", UUID.randomUUID().toString()); }
             if (csrf != null) { builder.header(csrf.get("headerName").asString(), csrf.get("token").asString()); }
             if (body != null) { builder.header("Content-Type", "application/json"); }
             builder.method(method, body == null ? HttpRequest.BodyPublishers.noBody()

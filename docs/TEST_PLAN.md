@@ -1,5 +1,32 @@
 # 테스트 및 운영 검증 계획
 
+> **V14 검토 후보** V14 후보는 같은 ID 재가입 전후의 원문 폐기·세션·소속·예약·구독 분리, 마지막 관리자·멱등성·실패 원자성, 발송과 복원 차단을 별도로 검증한다. 단일 연결 시험은 서버 잠금 경합 판정에 쓰지 않는다. [탈퇴 개인정보 처리](WITHDRAWAL_PRIVACY.md)에 적용 조건과 제한을 정리했다. 아래 과거 기록과 충돌하면 이 후보의 설명을 우선한다. 운영 반영 전이다.
+
+## V14 정책별 검증
+
+기존 조사 항목 I-01~55의 적용 결과를 정책별로 묶었다. 동일 시험이 여러 행에 걸쳐도 한 번만 집계한다. 서버 시험은 PostgreSQL 17.11과 프로젝트의 JDBC·HikariCP·Spring Session 설정, 화면 시험은 로컬 합성 계정의 Chrome 데스크톱과 터치 화면 크기를 사용한다.
+
+| 정책 | 구현과 처리 범위 | 확인한 근거 | 남은 확인 |
+| --- | --- | --- | --- |
+| P-01 확정 | 최종 확인, 현재 관리자·버전·마지막 관리자 보호, 멱등 처리와 실패 롤백 | AuthenticationIntegrationTest의 기본 설정 3가지 사유·마지막 관리자, LifecycleIntegrationTest의 경합·실패 주입 및 관리자 확인창 | 실제 관리자 확인 절차와 안내 승인 |
+| P-02 재가입 | 이전 자격·세션 제거, 같은 로그인 ID는 새 내부 회원·명단·초대에만 연결 | recycledLoginSeparatesBothPrincipalsCredentialsRosterRightsDeviceAndDelayedWrites, PersistentLoginIntegrationTest, 두 화면에서 새 가입과 기존 탭 재검사 | 장시간 오프라인 기기·브라우저별 복귀 |
+| P-03 표시 | 이름·표시명·로그인 ID를 지우고 탈퇴 표시와 업무 참조를 분리 | DirectoryIntegrationTest, 탈퇴 직후·새로고침 뒤 관리자 명단 | 수기 명단과 반출 자료 심사 |
+| P-04 초대 | 탈퇴자 수신 초대 정리, 일반 사용·회수 시 자동 폐기와 만료 worker는 기본 꺼짐 | managedExpiryIsBoundedAndReissueUsesRosterRightsEvenAfterClockRollback 및 미확인 귀속 제외 시험 | 모집 종료 확인과 귀속 불명 건 심사, 만료 worker 개시 승인 |
+| P-05 업무·감사 | 개인 점유 해제, 시작 전 차감만 환원, 존속 공연조와 완료 이력 유지 | 취소·교환·진행 중 한도 경계, 실제 탈퇴 전후 및 독립 복원 원장 | 목적별 최장 기한·열람자·종료 증거 |
+| P-06 Push | 처리 당시 소유한 연결 정보 폐기, 이전된 타인 연결 보호, 증명 없는 등록 보류 | PushIntegrationTest, 실제 서비스 워커와 API의 409, 권한·제공자 모의 | 기기 소유 재증명, 실제 OS·제공자 전송 중 경계와 수신 |
+| P-07 개인 알림 | 본인 알림 본문·경로·읽음 폐기, 사유 코드 제한과 과거 상세 숨김 | freeTextCannotReachTheLedgerApiOrNoticesAndLegacyDetailIsHiddenWithoutErasure 및 지연 발송 결과 시험 | 공용 자유기재·제3자 보유 사본별 심사 |
+| P-08 사본 | 세션 변경 시 개인 캐시 초기화, 민감 응답 저장 금지, 격리 백업과 매체별 종료 설계 | Chrome 재조회·캐시·서비스 워커 검사와 합성 암호문 독립 복원 | 숨은 탭은 재검사 전까지 이전 표시가 남을 수 있음. 운영 로그·WAL·외부 객체 버전·클립보드 폐기 미검증 |
+| P-09 공개 | 버전별 백업·복원 판정과 독립 최신 기록 심사를 분리 | test_privacy_schema_model.py, 실제 pg_dump·age·pg_restore, test_privacy_recovery_model.py의 탈퇴·권한 회수·신규 예약 대조 | 독립된 최신 사건과 정상 거래 증명, 네 경로의 지속 차단 및 재개 통제는 모형 범위 |
+| P-10 기존 탈퇴 | 설치·기동 시 소급 폐기 및 중복 취소·환원 방지, 기본 비활성 | V13→14와 재기동, bothQualifiedArchivesPreserveLegacyIdentitiesAndReferencesOnUpgradeToFourteen, test_privacy_backfill_model.py | 실제 소급 처리 미실시. 별도 예외 심사와 실행 승인 필요 |
+
+기존 기본값 시험은 일반 초대 자동 폐기를 보류하면서 관리자 탈퇴도 전부 409로 거절할 것으로 예상했다. 관리자 확정 업무와 일반 초대 처리를 분리했으므로 이제 미지정·명시적 false 모두에서 사유 미지정·본인 요청·관리자 결정은 정상 대상에 200, 이전 세션에 401, 마지막 활성 관리자에 409 LAST_GLOBAL_ADMIN, 일반 회원에게 403을 확인한다. 일반 초대 사용·회수 직후 원문은 유지하며, 탈퇴 확정 시 귀속이 확인된 초대만 정리한다. true로 전환하거나 다시 꺼도 이전 결과 재생 시 추가 환원이나 소급 처리가 없어야 한다. 만료 worker는 두 설정이 모두 true일 때만 등록된다.
+
+개인정보 모형은 저장소 루트에서 `python -I -B -m unittest discover -s scripts -p "test_privacy_*_model.py"`로 별도 실행한다. 복원·소급 모형과 스키마 계약 검증은 운영 기록의 최신성이나 실제 폐기 완료를 증명하지 않는다.
+
+로그인 회귀 시험은 각 시험의 회원 번호를 재사용하지 않는다. 같은 앱에서 10분간 유지되는 회원별 로그인 제한이 다음 합성 회원에게 잘못 이어지지 않도록 데이터만 비우고 시퀀스는 계속 진행한다. 제한 초과 429와 다른 회원 로그인 성공, 90일 갱신 검증을 함께 유지한다.
+
+검증 중에는 [구버전 중단 경계](DEPLOYMENT.md), [버전별 백업 계약](OPERATIONAL_DATABASE_BACKUPS.md), [복원본 공개 보류](PRIVACY_RECOVERY.md), [보관 종료](PRIVACY_RETENTION.md)를 함께 확인한다. 합성 암호문을 복원했다고 운영 재개 요건이 충족되지는 않는다.
+
 ## 2026-11-14 컨테이너 CI의 JDK revision 복구
 
 PR #42 최초 HEAD `572a01c`의 합성 컨테이너 CI는 이미지 빌드에서 공통 exit 오류로 두 번 실패했다. 같은 Backend Dockerfile을 별도 진단 태그에 `docker build --no-cache`로 실행해 고정 JDK revision `21.0.12.1+1-1~22.04.4` 미존재·APT exit 100을 재현했다. 공개 원격 로그에 상세 APT 오류가 있었다고 주장하지 않으며, 이 원인 확인은 캐시 없는 로컬 재현에 근거한다.

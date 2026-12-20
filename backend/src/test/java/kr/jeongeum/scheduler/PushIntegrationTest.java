@@ -74,7 +74,7 @@ import tools.jackson.databind.ObjectMapper;
 @Testcontainers
 @ActiveProfiles("local")
 @SpringBootTest(webEnvironment=SpringBootTest.WebEnvironment.RANDOM_PORT,properties={
-        "jeongeum.recurring.worker.enabled=false","jeongeum.exchange.worker.enabled=false",
+        "jeongeum.privacy.enabled=true", "jeongeum.recurring.worker.enabled=false","jeongeum.exchange.worker.enabled=false",
         "jeongeum.push.worker.enabled=false","jeongeum.reminder.worker.enabled=false"})
 @Import(PushIntegrationTest.Fakes.class)
 @Timeout(90)
@@ -97,6 +97,7 @@ class PushIntegrationTest {
     @Autowired ObjectMapper json;
     @Autowired TestClock clock;
     @Autowired FakeSender sender;
+    @Autowired kr.jeongeum.scheduler.lifecycle.service.LifecycleService lifecycle;
     @Autowired PushSubscriptionService subscriptions;
     @Autowired PushDeliveryProcessor processor;
     @Autowired PushOutbox outbox;
@@ -296,7 +297,7 @@ class PushIntegrationTest {
         processor.runOnce(); assertEquals(1,jobs("FAILED")); assertTrue(jdbc.queryForObject("SELECT active FROM push_subscriptions",Boolean.class)); assertFalse(processor.runOnce());
     }
     @Test void inactiveRecipientCancelsDeliveryWithoutSendingOrDeletingInbox() {
-        register(owner.member().id(),"first","a"); notification(owner.member().id(),"inactive"); jdbc.update("UPDATE users SET status='WITHDRAWN',withdrawn_at=? WHERE id=?",Timestamp.from(clock.instant()),owner.member().id());
+        register(owner.member().id(),"first","a"); notification(owner.member().id(),"inactive"); AccountStatusFixture.close(jdbc, owner.member().id(), "WITHDRAWN");
         processor.runOnce(); assertEquals(1,jobs("CANCELED")); assertEquals(0,sender.deliveries.size()); assertEquals(1,count("notifications"));
     }
     @Test void replacedReservationDeliveryIsCanceledAndOnlyCurrentChangedEventIsSent() {
@@ -383,6 +384,174 @@ class PushIntegrationTest {
             try(var statement=connection.createStatement();var rows=statement.executeQuery("SELECT COALESCE(jsonb_agg(to_jsonb(r) ORDER BY to_jsonb(r)::text),'[]'::jsonb)::text FROM "+table+" r")) { assertTrue(rows.next()); values.put(table,rows.getString(1)); }
         } return values;
     }
+    @Test void withdrawalAfterClaimBeforeTransportAndWhileWaitingForRetryNeverSends() throws Exception {
+        long admin = privacyAdministrator();
+        register(owner.member().id(), "leased", "PRIV-ENDPOINT-leased");
+        notification(owner.member().id(), "one");
+        notification(owner.member().id(), "two");
+        jdbc.update("UPDATE notification_jobs SET status='RETRY_WAIT',attempts=1,next_attempt_at=next_attempt_at+interval '1 hour' WHERE id=(SELECT max(id) FROM notification_jobs)");
+        jdbc.update("UPDATE notifications SET title='PRIV-INBOX-text',body='PRIV-INBOX-more',read_at=created_at");
+        jdbc.update("UPDATE push_subscriptions SET device_name='PRIV-DEVICE-name'");
+        sender.duringPreparation = () -> closeOwner(admin);
+        assertTrue(processor.runOnce());
+        assertTrue(sender.deliveries.isEmpty());
+        assertEquals(2, jobs("CANCELED"));
+        assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM notification_jobs WHERE lease_token IS NOT NULL OR lease_expires_at IS NOT NULL", Integer.class));
+        assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM notifications WHERE title IS NOT NULL OR body IS NOT NULL OR target_path IS NOT NULL OR read_at IS NOT NULL", Integer.class));
+        assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM push_subscriptions WHERE endpoint IS NOT NULL OR auth IS NOT NULL OR p256dh IS NOT NULL OR device_name IS NOT NULL OR session_digest IS NOT NULL", Integer.class));
+        clock.set("2026-10-31T02:00:00Z");
+        assertFalse(processor.runOnce());
+        assertTrue(sender.deliveries.isEmpty());
+    }
+
+    @Test void withdrawalWhileTransportIsRunningRejectsLateSuccessExpiryAndRetry() throws Exception {
+        long admin = privacyAdministrator();
+        List<Person> recipients = List.of(owner, person(), person());
+        for (Person recipient : recipients) {
+            String id = Long.toString(recipient.member().id());
+            register(recipient.member().id(), "session-" + id, "prepared-" + id);
+        }
+        int observed = 0;
+        for (int code : List.of(201, 410, 503)) {
+            owner = recipients.get(observed);
+            notification(owner.member().id(), "in-flight-" + code);
+            sender.before = () -> closeOwner(admin);
+            sender.result = PushSender.Result.response(code, null);
+            assertTrue(processor.runOnce());
+            assertEquals(++observed, sender.deliveries.size());
+            assertEquals(observed, jobs("CANCELED"));
+            assertEquals(0, jobs("SENT") + jobs("RETRY_WAIT") + jobs("FAILED"));
+            assertFalse(processor.runOnce());
+        }
+    }
+
+    @Test void transferredBindingSurvivesFormerOwnerWithdrawalAndLateGoneResponse() throws Exception {
+        long admin = privacyAdministrator();
+        var source = register(owner.member().id(), "original", "moving");
+        Person next = person();
+        notification(owner.member().id(), "moving-notice");
+        sender.result = PushSender.Result.response(410, null);
+        sender.before = () -> {
+            var transferred = register(next.member().id(), "next-session", "moving");
+            assertEquals(source.id(), transferred.id());
+            closeOwner(admin);
+        };
+        assertTrue(processor.runOnce());
+        assertEquals(1, jobs("CANCELED"));
+        assertEquals(0, jobs("FAILED"));
+        var active = subscriptions.list(next.member().id(), "next-session").getFirst();
+        assertTrue(active.active() && active.currentDevice());
+        assertEquals("1", active.bindingVersion());
+        assertEquals(source.id(), active.id());
+        sender.reset();
+        notification(next.member().id(), "current");
+        assertTrue(processor.runOnce());
+        assertEquals(1, jobs("SENT"));
+        assertEquals(1, sender.deliveries.size());
+        assertEquals(1, sender.deliveries.getFirst().bindingVersion());
+        assertEquals(1, jdbc.queryForObject("SELECT count(*) FROM notifications WHERE user_id=? AND body IS NOT NULL", Integer.class, next.member().id()));
+    }
+
+    @Test void firstDeviceRegistersWhenNoBindingHasBeenDisposed() throws Exception {
+        assertEquals(0, count("push_subscriptions"));
+        JsonNode device = success(owner.client().write("POST", SUBS, body("first-device")), 201);
+        assertTrue(device.get("active").asBoolean());
+        assertTrue(device.get("currentDevice").asBoolean());
+        JsonNode listed = success(owner.client().get(SUBS), 200).get("subscriptions");
+        assertEquals(1, listed.size());
+        assertEquals(device, listed.get(0));
+        assertEquals(1, count("push_subscriptions"));
+    }
+
+    @Test void oneDisposedBindingAlsoBlocksAnUnrelatedMembersFirstDeviceWithoutSigningThemOut() throws Exception {
+        long admin = privacyAdministrator();
+        Person other = person();
+        success(owner.client().write("POST", SUBS, body("departing-device")), 201);
+        closeOwner(admin);
+        assertEquals(1, count("push_subscriptions"));
+        assertEquals(1, jdbc.queryForObject(
+                "SELECT count(*) FROM push_subscriptions WHERE user_id=? AND endpoint IS NULL",
+                Integer.class, owner.member().id()));
+        assertEquals(0, success(other.client().get(SUBS), 200).get("subscriptions").size());
+        assertEquals(0, count("notification_jobs"));
+
+        // No retained endpoint can distinguish a genuinely new device from an erased one.
+        assertError(other.client().write("POST", SUBS, body("never-registered")), 409, "PUSH_PROOF_REQUIRED");
+        assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM push_subscriptions WHERE user_id=?",
+                Integer.class, other.member().id()));
+        assertEquals(0, count("notification_jobs"));
+        assertEquals(Long.toString(other.member().id()),
+                success(other.client().get("/api/v1/auth/me"), 200).get("id").asString());
+    }
+
+    @Test void erasedAddressCannotBeReintroducedAsNewWithEitherKeyPairAndExistingBindingsWork() throws Exception {
+        long admin = privacyAdministrator();
+        Person next = person();
+        register(owner.member().id(), "old-session", "disposed");
+        var original = register(next.member().id(), "existing-session", "kept");
+        closeOwner(admin);
+        Map<String,Object> changed = new HashMap<>(body("disposed"));
+        changed.put("keys", Map.of("p256dh", PUBLIC_KEY, "auth", Base64.getUrlEncoder().withoutPadding()
+                .encodeToString("synthetic-value!".getBytes(StandardCharsets.US_ASCII))));
+        for (Object request : List.of(body("disposed"), changed, body("unverified"))) {
+            assertError(next.client().write("POST", SUBS, request), 409, "PUSH_PROOF_REQUIRED");
+        }
+        assertEquals(2, count("push_subscriptions"));
+        assertEquals(1, jdbc.queryForObject("SELECT count(*) FROM push_subscriptions WHERE endpoint IS NULL", Integer.class));
+        assertEquals(original.id(), register(next.member().id(), "existing-session", "kept").id());
+        assertEquals(1, subscriptions.list(next.member().id(), "existing-session").size());
+        assertEquals(200, next.client().get("/api/v1/auth/me").statusCode());
+    }
+
+    private long privacyAdministrator() {
+        return members.insert("synthetic-admin", passwordHash, "합성 관리자", "GLOBAL_ADMIN", clock.instant()).orElseThrow().id();
+    }
+    private void closeOwner(long admin) {
+        lifecycle.withdraw(admin, owner.member().id(), UUID.randomUUID().toString(),
+                new kr.jeongeum.scheduler.lifecycle.api.LifecycleRequests.Close(0L, "ADMIN_DECISION"));
+    }
+
+    @Test void detailAndPrivateIdentifiersNeverEnterTheOutboundMessageOrLaterRetries() {
+        long admin = privacyAdministrator();
+        String detail = "PRIV-DETAIL-" + UUID.randomUUID();
+        register(owner.member().id(), "first", "delivery-fixture");
+        jdbc.update("UPDATE users SET display_name='PRIV-A-outbound' WHERE id=?", owner.member().id());
+        jdbc.update("UPDATE push_subscriptions SET device_name='PRIV-DEVICE-outbound'");
+        LocalDate date = LocalDate.of(2026, 10, 30);
+        opening.prepareRange(date, date.plusDays(14));
+        var source = reservations.create(owner.member().id(), UUID.randomUUID().toString(),
+                new ReservationRequests.Create("PERSONAL", null, date.toString(), "B07", List.of("DRUMS"))).reservation();
+        long id = Long.parseLong(source.id());
+        var invalid = assertThrows(kr.jeongeum.scheduler.common.api.ApiException.class, () ->
+                reservations.cancel(owner.member().id(), id, UUID.randomUUID().toString(),
+                        new ReservationRequests.Cancel(source.version(), detail)));
+        assertEquals("INVALID_INPUT", invalid.code());
+        reservations.cancel(owner.member().id(), id, UUID.randomUUID().toString(),
+                new ReservationRequests.Cancel(source.version(), null));
+        drain();
+        assertFalse(sender.deliveries.isEmpty());
+        for (PushDelivery delivery : sender.deliveries) {
+            String outbound = String.join(" ", delivery.title(), delivery.body(), delivery.targetPath(), delivery.eventKey());
+            assertFalse(outbound.contains("PRIV-") || outbound.contains("ADMIN_DECISION") || outbound.contains("MEMBER_REQUEST"));
+        }
+        int dispatched = sender.deliveries.size();
+        closeOwner(admin);
+        drain();
+        assertEquals(dispatched, sender.deliveries.size());
+        assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM notifications WHERE title IS NOT NULL OR read_at IS NOT NULL", Integer.class));
+    }
+
+    @Test void retainedOlderSubscriptionCannotBeClaimedByAnotherMemberOrDeletedAsNew() throws Exception {
+        Person next = person();
+        var kept = register(owner.member().id(), "older", "legacy");
+        AccountStatusFixture.close(jdbc, owner.member().id(), "WITHDRAWN");
+        assertError(next.client().write("POST", SUBS, body("legacy")), 409, "PUSH_PROOF_REQUIRED");
+        assertEquals(1, jdbc.queryForObject("SELECT count(*) FROM push_subscriptions"
+                + " WHERE id=? AND user_id=? AND endpoint IS NOT NULL AND active",
+                Integer.class, Long.valueOf(kept.id()), owner.member().id()));
+        assertEquals(0, subscriptions.list(next.member().id(), "next").size());
+    }
+
     private PushSubscriptionResponse register(long user,String session,String suffix) {
         seedSession(user,session); return subscriptions.register(user,session,new PushRequests.Register(endpoint(suffix),new PushRequests.Keys(PUBLIC_KEY,AUTH),"합성 기기"));
     }
@@ -440,9 +609,14 @@ class PushIntegrationTest {
     static final class FakeSender implements PushSender {
         final CopyOnWriteArrayList<PushDelivery> deliveries=new CopyOnWriteArrayList<>();
         volatile boolean enabled=true; volatile Result result=Result.response(201,null); volatile Runnable before=() -> {};
-        void reset() { enabled=true; result=Result.response(201,null); before=() -> {}; deliveries.clear(); }
+        volatile Runnable duringPreparation = () -> {};
+        void reset() { duringPreparation = () -> {}; enabled=true; result=Result.response(201,null); before=() -> {}; deliveries.clear(); }
         @Override public boolean enabled() { return enabled; }
-        @Override public Result send(PushDelivery delivery) { deliveries.add(delivery); before.run(); return result; }
+        @Override public Result send(PushDelivery delivery, java.util.function.BooleanSupplier stillAuthorized) {
+            duringPreparation.run();
+            if (!stillAuthorized.getAsBoolean()) { return Result.canceled(); }
+            deliveries.add(delivery); before.run(); return result;
+        }
     }
     static final class TestClock extends Clock {
         private final AtomicReference<Instant> now=new AtomicReference<>(Instant.parse("2026-10-30T02:00:00Z"));

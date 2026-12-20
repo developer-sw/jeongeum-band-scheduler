@@ -19,16 +19,16 @@ public class NotificationRepository {
     private final PushOutbox push;
     public NotificationRepository(JdbcTemplate jdbc,PushOutbox push) { this.jdbc=jdbc; this.push=push; }
     public List<NotificationResponse> list(long owner,Long before,boolean unreadOnly,int limit) {
-        return jdbc.query("SELECT * FROM notifications WHERE user_id=? AND (?::bigint IS NULL OR id<?) AND (NOT ? OR read_at IS NULL) ORDER BY id DESC LIMIT ?",
+        return jdbc.query("SELECT * FROM notifications WHERE user_id=? AND title IS NOT NULL AND (?::bigint IS NULL OR id<?) AND (NOT ? OR read_at IS NULL) ORDER BY id DESC LIMIT ?",
                 ITEM,owner,before,before,unreadOnly,limit);
     }
-    public long unreadCount(long owner) { return jdbc.queryForObject("SELECT count(*) FROM notifications WHERE user_id=? AND read_at IS NULL",Long.class,owner); }
+    public long unreadCount(long owner) { return jdbc.queryForObject("SELECT count(*) FROM notifications WHERE user_id=? AND title IS NOT NULL AND read_at IS NULL",Long.class,owner); }
     public Optional<NotificationResponse> markRead(long owner,long id,Instant now) {
-        return jdbc.query("UPDATE notifications SET read_at=COALESCE(read_at,GREATEST(created_at,?::timestamptz)) WHERE user_id=? AND id=? RETURNING *",
+        return jdbc.query("UPDATE notifications SET read_at=COALESCE(read_at,GREATEST(created_at,?::timestamptz)) WHERE user_id=? AND title IS NOT NULL AND id=? RETURNING *",
                 ITEM,Timestamp.from(now),owner,id).stream().findFirst();
     }
     public int markReadThrough(long owner,Instant through,Instant now) {
-        return jdbc.update("UPDATE notifications SET read_at=GREATEST(created_at,?::timestamptz) WHERE user_id=? AND read_at IS NULL AND created_at<=?",
+        return jdbc.update("UPDATE notifications SET read_at=GREATEST(created_at,?::timestamptz) WHERE user_id=? AND title IS NOT NULL AND read_at IS NULL AND created_at<=?",
                 Timestamp.from(now),owner,Timestamp.from(through));
     }
     public List<Long> activeUsers() { return jdbc.queryForList("SELECT id FROM users WHERE status='ACTIVE' ORDER BY id",Long.class); }

@@ -1,5 +1,9 @@
 # REST API 설계
 
+> **V14 검토 후보** users/{id}/withdraw의 선택 reason은 MEMBER_REQUEST 또는 ADMIN_DECISION, teams/{id}/disband는 ADMIN_DECISION만 받는다. 일반 예약 취소는 사유를 받지 않는다. 탈퇴자 loginId는 null, 표시명과 명단명은 탈퇴 회원이다. 종료 명단·역할 변경은 거절한다. 보호된 브라우저 요청의 X-Jeongeum-Actor가 현재 회원과 다르면 SESSION_CHANGED로 거절한다. 기존 세션과 CSRF 검사를 그대로 적용한다. [탈퇴 개인정보 처리](WITHDRAWAL_PRIVACY.md)에 적용 조건과 제한을 정리했다. 아래 과거 기록과 충돌하면 이 후보의 설명을 우선한다. 운영 반영 전이다.
+
+> V14에서 과거 탈퇴자의 명단 개명·계정 역할 변경은 409 MEMBER_ALREADY_WITHDRAWN으로 거절한다. 회원 및 명단의 역할은 MEMBER로 표시한다. 초대 목록에 recipientWithdrawn(boolean)을 추가한다. 팀 응답의 members[].withdrawn이 true이면 이름은 ‘탈퇴 회원’, userId는 null, 역할은 MEMBER다. 과거 소속이 활성으로 남은 예외도 팀장으로 지정할 수 없다. 수신자가 탈퇴했으면 ‘탈퇴 회원’, 그 외 사용·회수·만료 건은 ‘종료된 초대’로 표시한다. 일반 초대 자동 정리 설정과 관계없이 활성 전체 관리자의 탈퇴 확정은 같은 거래에서 자격과 귀속 정보를 정리하고 200 WITHDRAWN을 반환한다. 마지막 활성 전체 관리자는 409 LAST_GLOBAL_ADMIN으로 보호한다. 소유를 입증하지 못한 Push 등록은 409 PUSH_PROOF_REQUIRED다. X-Jeongeum-Actor는 선택 헤더이며 이미 계정을 확인한 새 화면은 me·csrf 준비에도 이를 보낸다. 현재 회원이 없거나 다르면 401 SESSION_CHANGED다. 본래 CSRF·권한 검사는 따로 유지한다. 응답 형식과 구 클라이언트의 과거 사유 재시도는 혼용하지 않는다.
+
 갱신일: 2026-10-13 / 기준 시간대: `Asia/Seoul` / 기본 경로: `/api/v1`
 
 2026-11-04 후속 계약: 하루 22블록과 선택 날짜의 간단한 예약 요약을 구현하고 로컬 격리 검증을 완료했다. 새 V13의 실제 DB 적용·새 운영 배포는 미실행이며 [전일 시간·달력 요약](FULL_DAY_BOOKING_CALENDAR.md)의 상태를 따른다. API 경로·JSON 구조·31일 범위·권한·개인별/팀별 일반 60분 일일 120분 한도는 유지한다.
@@ -125,7 +129,7 @@ Health는 실제 DB 상태에 따라 `200`/`503`과 `data.status=UP`/`DOWN`을 �
 
 2026-10-16 확정: 초대 가입은 그 명단 ID의 최신 `signupGlobalRole`만 초기 권한으로 적용한다. 공개 가입의 역할·다른 명단 ID로 권한을 바꿀 수 없다. 기본값은 `MEMBER`이며 계정 생성·명단 연결·초대 소비는 원자적이다. 수동 계정 연결은 기존 전역 권한을 보존한다. `leaderTeams`는 활성 팀/소속의 팀장이고 미가입자는 포함하되 비활성·탈퇴 계정은 제외한다. 명단 변경 응답에도 두 필드를 제공한다.
 
-탈퇴/해체 본문은 `{ expectedVersion, reason? }`이며 사유는 선택·최대 500자다. 성공 `200`의 `data`는 문자열 `operationId`·`targetId`, 종료 `status`, 증가한 `version`과 `canceledReservations`·`invalidatedExchanges`·`endedAssignments`·`deactivatedSubscriptions`·`revokedSessions` 건수를 반환한다. 동일 실행자/키/요청은 원래 결과를 재확인하며 다른 요청으로 키를 재사용하면 `IDEMPOTENCY_KEY_REUSED`다. 현재 관리자 권한은 재확인에도 필요하다. 마지막 활성 전체 관리자 탈퇴는 기존 운영 보호와 같은 `LAST_GLOBAL_ADMIN`으로 거절한다. 예약 취소부터 최종 처리 기록까지 한 트랜잭션이며 후반 실패·timeout은 전체 rollback한다.
+탈퇴와 팀 해체의 본문은 `{ expectedVersion, reason? }`이며 둘 다 사유를 생략할 수 있다. 사유를 보낼 때 탈퇴는 `MEMBER_REQUEST` 또는 `ADMIN_DECISION`, 팀 해체는 `ADMIN_DECISION`만 허용한다. 성공 `200`의 `data`는 문자열 `operationId`·`targetId`, 종료 `status`, 증가한 `version`과 `canceledReservations`·`invalidatedExchanges`·`endedAssignments`·`deactivatedSubscriptions`·`revokedSessions` 건수를 반환한다. 동일 실행자/키/요청은 원래 결과를 재확인하며 다른 요청으로 키를 재사용하면 `IDEMPOTENCY_KEY_REUSED`다. 현재 관리자 권한은 재확인에도 필요하다. 마지막 활성 전체 관리자 탈퇴는 기존 운영 보호와 같은 `LAST_GLOBAL_ADMIN`으로 거절한다. 예약 취소부터 최종 처리 기록까지 한 트랜잭션이며 후반 실패·timeout은 전체 rollback한다.
 
 탈퇴 후에도 과거 예약의 주체·최초 예약자 이력을 보존한다. 탈퇴자가 만들었던 존속 팀 예약을 함께 취소하거나 새 예약자로 덮어쓰지 않는다. 본인 서비스 탈퇴 버튼은 확정된 관리 범위에 임의로 추가하지 않는다.
 
@@ -247,7 +251,7 @@ PC/모바일 달력 요약은 같은 일정 응답에서 선택 날짜의 `reser
 
 ### 5.2 취소 계약
 
-본문은 `expectedVersion`, 선택적 관리용 사유를 받는다. `CANCELED` 상태·점유 해제·시작 전 한도 복구·교환 무효화·예정 알림 종료를 한 트랜잭션으로 처리한다. 시작 후 60분은 한도를 복구하지 않는다.
+일반 예약 취소 본문에는 `expectedVersion`만 보내고 자유 입력 사유는 보내지 않는다. `CANCELED` 상태·점유 해제·시작 전 한도 복구·교환 무효화·예정 알림 종료를 한 트랜잭션으로 처리한다. 시작 후 60분은 한도를 복구하지 않는다.
 
 종료된 예약은 `RESERVATION_FINISHED`로 거절한다. 동일한 완료 취소 재시도는 멱등 성공으로 제안하며 한도를 다시 복구하지 않는다. 두 악기 90분도 예약 전체가 취소되므로 두 악기를 모두 해제한다.
 

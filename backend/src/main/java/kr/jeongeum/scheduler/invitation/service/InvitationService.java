@@ -100,12 +100,12 @@ public class InvitationService {
                 if (beforeId < 1) { throw ApiException.invalidInput(); }
             } catch (NumberFormatException exception) { throw ApiException.invalidInput(); }
         }
-        List<Invitation> rows = invitations.page(beforeId, limit + 1);
-        boolean hasNext = rows.size() > limit;
-        List<Invitation> page = rows.subList(0, Math.min(rows.size(), limit));
         Instant now = clock.instant();
-        return new InvitationPage(page.stream().map(row -> InvitationResponse.from(row, now)).toList(),
-                hasNext ? Long.toString(page.getLast().id()) : null);
+        var rows = invitations.page(beforeId, limit + 1, now);
+        boolean hasNext = rows.size() > limit;
+        var page = rows.subList(0, Math.min(rows.size(), limit));
+        return new InvitationPage(page.stream().map(row -> InvitationResponse.from(row.invitation(), now, row.recipientWithdrawn())).toList(),
+                hasNext ? Long.toString(page.getLast().invitation().id()) : null);
     }
 
     @Transactional
@@ -116,6 +116,12 @@ public class InvitationService {
                 new ApiException(404, "RESOURCE_NOT_FOUND", "초대를 찾을 수 없습니다."));
         if (invitation.usedAt() != null) { throw alreadyUsed(); }
         if (invitation.revokedAt() == null) { invitations.revoke(invitation.id(), clock.instant()); }
+    }
+
+    @Transactional(timeout = 10)
+    public int disposeExpiredInvitations() {
+        guard.lock();
+        return invitations.disposeExpired(clock.instant());
     }
 
     @Transactional(readOnly = true)

@@ -112,8 +112,13 @@ describe("directory views enforce current permissions and privacy", () => {
     expect(roleSection(markup, "leaders")).not.toContain('<h3');
     const ordinary = roleSection(markup, "members");
     expect(ordinary.match(/<h3\b/g)).toHaveLength(1);
-    expect(ordinary.match(/<button[^>]*>전체 관리자 지정<\/button>/)?.[0]).toContain('disabled=""');
-    expect(ordinary).toContain(status === "WITHDRAWN" ? "탈퇴" : "비활성");
+    if (status === "WITHDRAWN") {
+      expect(ordinary).toContain("탈퇴 회원");
+      expect(ordinary).not.toMatch(/<button|fixture.role.22|명단 번호/);
+    } else {
+      expect(ordinary.match(/<button[^>]*>전체 관리자 지정<\/button>/)?.[0]).toContain('disabled=""');
+      expect(ordinary).toContain("비활성");
+    }
   });
 
   it("uses the current account role for an explicit reverse link and hides the stale roster's link form", () => {
@@ -146,6 +151,22 @@ describe("directory views enforce current permissions and privacy", () => {
     expect(markup).toContain("해당 팀 소속 회원과 전체 관리자만");
     expect(markup).not.toContain('id="edit-team-name"');
     expect(markup).not.toContain('id="new-song-title"');
+  });
+
+  it.each(["team", "roster", "regular"])("masks a closed member and suppresses team actions on a stale membership (%s)", (source) => {
+    const manager = source !== "regular";
+    const actor: Member = manager ? { ...member, globalRole: "GLOBAL_ADMIN" } : member;
+    const row = { ...detail.members[0], name: "PRIV-A-older-roster", withdrawn: source !== "roster" };
+    const markup = render(createElement(TeamDetailView, { detail: { ...detail, members: [row], canManageTeam: manager } }),
+      actor, (client) => {
+        if (manager) client.setQueryData(rosterQuery(actor.id).queryKey, [
+          rosterEntry(row.rosterEntryId, { userId: row.userId, accountStatus: source === "roster" ? "WITHDRAWN" : "ACTIVE" }),
+        ]);
+      });
+    expect(markup).toContain("탈퇴 회원");
+    for (const raw of ["PRIV-A-", "팀장 지정</button>", "팀장 해제</button>", "팀원 제외</button>", "명단 #31"]) {
+      expect(markup).not.toContain(raw);
+    }
   });
 
   it("offers only active linked accounts and unlinked roster entries when adding team members", () => {

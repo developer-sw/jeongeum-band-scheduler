@@ -1613,6 +1613,78 @@ class ReservationIntegrationTest {
         return client;
     }
 
+    @Autowired kr.jeongeum.scheduler.recurring.service.RecurringMaterializer materializer;
+
+    @Test
+    void readyOneAndThirtyOneDayWindowsRetainSharedGuardAndSingleRangeBatchesAfterWrites() throws Exception {
+        LocalDate last = TODAY.plusDays(30);
+        opening.prepareRange(TODAY, last);
+        long regular = team("REGULAR");
+        long additional = team("ADDITIONAL");
+        join(regular, administrator, true);
+        join(additional, administrator, true);
+        success(create(administrator.client(), teamBody(TODAY, "B07", regular)), 201);
+        success(create(administrator.client(), teamBody(TODAY, "B08", regular)), 201);
+        success(create(administrator.client(), teamBody(last, "B01", additional)), 201);
+        success(create(administrator.client(), personal(TODAY, "B01", "DRUMS")), 201);
+        var calls = new HashMap<String, Integer>();
+        var transactionIds = new java.util.HashSet<String>();
+        java.util.function.Consumer<String> batch = name -> {
+            calls.merge(name, 1, Integer::sum);
+            if (name.equals("precheck")) { return; }
+            assertTrue(org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive());
+            transactionIds.add(jdbc.queryForObject("""
+                    SELECT pg_current_xact_id()::text WHERE current_setting('transaction_isolation')='read committed'
+                        AND current_setting('transaction_read_only')='off'
+                    """, String.class));
+        };
+        var guard = new DirectoryMutationGuard(jdbc) {
+            @Override public void lockForScheduleRead() { super.lockForScheduleRead(); batch.accept("share"); }
+            @Override public void lock() { throw new AssertionError("Unexpected exclusive lock on ready days"); }
+        };
+        var repository = new ReservationRepository(jdbc) {
+            @Override public Map<LocalDate, String> dayStatuses(LocalDate from, LocalDate to) {
+                batch.accept(calls.containsKey("share") ? "statuses" : "precheck");
+                return super.dayStatuses(from, to);
+            }
+            @Override public Map<QuotaKey,Integer> quotasBetween(LocalDate from, LocalDate to) {
+                batch.accept("quotas"); return super.quotasBetween(from, to);
+            }
+            @Override public Map<Long,List<String>> instrumentsBetween(LocalDate from, LocalDate to) {
+                batch.accept("instruments"); return super.instrumentsBetween(from, to);
+            }
+            @Override public List<kr.jeongeum.scheduler.reservation.domain.Reservation> between(LocalDate from, LocalDate to) {
+                batch.accept("bookings"); return super.between(from, to);
+            }
+        };
+        var queriedTeams = new java.util.HashSet<Long>();
+        var teamRepository = new TeamRepository(jdbc) {
+            @Override public Map<Long, ScheduleMetadata> scheduleMetadata(Set<Long> ids) {
+                batch.accept("teams");
+                queriedTeams.addAll(ids);
+                return super.scheduleMetadata(ids);
+            }
+        };
+        var views = new ReservationViews(new MemberAccess(members), members, teamRepository, repository);
+        var service = new ScheduleService(repository, views, guard, clock,
+                new RecurringOpeningService(materializer, repository, clock), transactions);
+        for (int days : List.of(1, 31)) {
+            calls.clear(); transactionIds.clear(); queriedTeams.clear();
+            String end = TODAY.plusDays(days - 1).toString();
+            var response = service.schedule(administrator.member().id(), TODAY.toString(), end);
+            assertEquals(Map.of("precheck", 1, "share", 1, "statuses", 1, "bookings", 1, "instruments", 1,
+                    "quotas", 1, "teams", 1), calls);
+            assertEquals(1, transactionIds.size());
+            assertEquals(days == 1 ? Set.of(regular) : Set.of(regular, additional), queriedTeams);
+            assertEquals(days, response.days().size());
+            assertEquals(22 * days, response.days().stream().mapToInt(d -> d.blocks().size()).sum());
+            assertEquals(60, response.days().getFirst().personalQuota().usedMinutes());
+            assertTrue(response.days().stream().allMatch(day -> "OPEN".equals(day.openingStatus())));
+            JsonNode actual = success(administrator.client().get("/api/v1/schedule?from=" + TODAY + "&to=" + end), 200);
+            assertEquals(json.readTree(json.writeValueAsString(response)).get("days"), actual.get("days"));
+        }
+    }
+
     private long team(String kind) {
         return jdbc.queryForObject("INSERT INTO teams(name, kind) VALUES ('합성 예약 조', ?) RETURNING id", Long.class, kind);
     }

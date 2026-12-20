@@ -33,6 +33,7 @@ public class CurrentMemberFilter extends OncePerRequestFilter {
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response,
             FilterChain chain) throws ServletException, IOException {
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+        String expected = request.getHeader(SessionActorFilter.HEADER);
         if (authentication != null && authentication.isAuthenticated()
                 && !(authentication instanceof AnonymousAuthenticationToken)) {
             Member member = authentication.getPrincipal() instanceof MemberPrincipal principal
@@ -45,11 +46,21 @@ public class CurrentMemberFilter extends OncePerRequestFilter {
                         member == null ? "로그인이 필요합니다." : "현재 이용할 수 없는 계정입니다.");
                 return;
             }
+            // A tab for the previous account may receive the new account's cookie and a fresh CSRF token.
+            // The header can only restrict the authenticated principal. Never log out the current account here.
+            if (expected != null && !Long.toString(member.id()).equals(expected)) {
+                SessionActorFilter.reject(errors, request, response);
+                return;
+            }
             var context = SecurityContextHolder.createEmptyContext();
             context.setAuthentication(UsernamePasswordAuthenticationToken.authenticated(
                     new MemberPrincipal(member.id()), null,
                     List.of(new SimpleGrantedAuthority("ROLE_" + member.globalRole()))));
             SecurityContextHolder.setContext(context);
+        } else if (expected != null) {
+            // Never issue a fresh anonymous CSRF session on behalf of a signed-out tab.
+            SessionActorFilter.reject(errors, request, response);
+            return;
         }
         chain.doFilter(request, response);
     }

@@ -41,6 +41,10 @@ public class RosterService {
         String normalized = DirectoryInputs.text(name, 40, true);
         guard.lock(); access.administratorForMutation(actorId);
         RosterEntry entry = roster.lockById(id).orElseThrow(DirectoryInputs::notFound);
+        if (entry.userId() != null && "WITHDRAWN".equals(members.findById(entry.userId())
+                .orElseThrow(DirectoryInputs::notFound).status())) {
+            throw new ApiException(409, "MEMBER_ALREADY_WITHDRAWN", "탈퇴 회원의 이름은 변경할 수 없습니다.");
+        }
         DirectoryInputs.sameVersion(entry.version(), version);
         roster.rename(id, normalized, clock.instant());
         return roster.response(id);

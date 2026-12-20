@@ -29,11 +29,12 @@ public class LoginService {
         String loginId;
         try { loginId = AuthenticationInputs.loginId(inputLoginId); }
         catch (ApiException exception) { throw invalidCredentials(); }
-        return limiter.loginAttempt(loginId, () -> verify(loginId, password));
+        return limiter.loginAttempt(() -> members.findLoginCredential(loginId).orElse(null),
+                candidate -> candidate == null ? "missing:" + loginId : "member:" + candidate.id(),
+                candidate -> verify(candidate, password));
     }
 
-    private Member verify(String loginId, String password) {
-        var candidate = members.findLoginCredential(loginId).orElse(null);
+    private Member verify(MemberRepository.LoginCredential candidate, String password) {
         boolean validPasswordInput = password != null && password.getBytes(StandardCharsets.UTF_8).length <= 72
                 && password.indexOf('\0') < 0;
         String candidatePassword = validPasswordInput ? password : "invalid-password-input";

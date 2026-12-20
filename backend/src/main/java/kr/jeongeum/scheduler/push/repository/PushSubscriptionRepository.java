@@ -28,7 +28,7 @@ public class PushSubscriptionRepository {
     public List<PushSubscriptionResponse> list(long owner,String sessionDigest) {
         return jdbc.query("""
                 SELECT id, device_name, active, session_digest = ? AS current_device, binding_version, created_at, updated_at
-                FROM push_subscriptions WHERE user_id = ? ORDER BY active DESC, updated_at DESC, id DESC LIMIT 50
+                FROM push_subscriptions WHERE user_id = ? AND endpoint IS NOT NULL ORDER BY active DESC, updated_at DESC, id DESC LIMIT 50
                 """, (row, index) -> new PushSubscriptionResponse(row.getString("id"), row.getString("device_name"),
                 row.getBoolean("active"), row.getBoolean("current_device"), row.getString("binding_version"),
                 row.getTimestamp("created_at").toInstant(), row.getTimestamp("updated_at").toInstant()), sessionDigest, owner);
@@ -54,13 +54,36 @@ public class PushSubscriptionRepository {
         List<Long> ids=jdbc.queryForList("SELECT id FROM push_subscriptions WHERE user_id=? AND session_digest=? AND active FOR UPDATE",Long.class,owner,digest);
         for (long id:ids) { deactivate(id,now); cancelJobs(id,now); }
     }
-    /** Withdrawal ends every device binding without deleting the subscription audit rows. */
-    public int deactivateUser(long owner,Instant now) {
-        List<Long> ids=jdbc.queryForList("SELECT id FROM push_subscriptions WHERE user_id=? AND active ORDER BY id FOR UPDATE",
-                Long.class,owner);
-        for (long id:ids) { deactivate(id,now); cancelJobs(id,now); }
-        return ids.size();
+    /** Retain only the FK target and an invalidated generation, including for previously inactive devices. */
+    public int disposeUser(long owner, Instant now) {
+        var rows = jdbc.query("""
+                SELECT id,active FROM push_subscriptions
+                WHERE user_id=? AND endpoint IS NOT NULL ORDER BY id FOR UPDATE
+                """, (row, index) -> new Binding(row.getLong("id"), row.getBoolean("active")), owner);
+        if (rows.isEmpty()) { return 0; }
+        for (Binding row : rows) { cancelJobs(row.id(), now); }
+        int count = jdbc.update("""
+                UPDATE push_subscriptions SET endpoint=NULL, p256dh=NULL, auth=NULL, device_name=NULL,
+                    session_digest=NULL, active=false, deactivated_at=COALESCE(deactivated_at,?),
+                    binding_version=binding_version+1, updated_at=?
+                WHERE user_id=? AND endpoint IS NOT NULL
+                """, Timestamp.from(now), Timestamp.from(now), owner);
+        if (count != rows.size()) { throw new IllegalStateException("Unexpected subscription count"); }
+        return (int) rows.stream().filter(Binding::active).count();
     }
+
+    public boolean withdrawnOwner(long id) {
+        return Boolean.TRUE.equals(jdbc.queryForObject(
+                "SELECT EXISTS(SELECT 1 FROM users WHERE id=? AND status='WITHDRAWN')", Boolean.class, id));
+    }
+
+    public boolean hasDisposedBindings() {
+        return Boolean.TRUE.equals(jdbc.queryForObject(
+                "SELECT EXISTS(SELECT 1 FROM push_subscriptions WHERE endpoint IS NULL)", Boolean.class));
+    }
+
+    private record Binding(long id, boolean active) {}
+
     public void expireBinding(long id,long version,Instant now) {
         int changed=jdbc.update("UPDATE push_subscriptions SET active=false,deactivated_at=?,binding_version=binding_version+1,updated_at=? WHERE id=? AND binding_version=? AND active",
                 Timestamp.from(now),Timestamp.from(now),id,version);
@@ -77,7 +100,7 @@ public class PushSubscriptionRepository {
     public record Subscription(long id,long owner,String endpoint,String p256dh,String auth,String deviceName,boolean active,
             String sessionDigest,long bindingVersion,Instant createdAt,Instant updatedAt) {
         public PushSubscriptionResponse view(String session) {
-            return new PushSubscriptionResponse(Long.toString(id),deviceName,active,sessionDigest.equals(session),Long.toString(bindingVersion),createdAt,updatedAt);
+            return new PushSubscriptionResponse(Long.toString(id),deviceName,active,sessionDigest != null && sessionDigest.equals(session),Long.toString(bindingVersion),createdAt,updatedAt);
         }
         @Override public String toString() { return "Subscription [id="+id+", active="+active+"]"; }
     }

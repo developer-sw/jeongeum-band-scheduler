@@ -2,9 +2,11 @@
 /* global self, indexedDB, URL, setTimeout, clearTimeout */
 const DATABASE = "jeongeum-push-binding";
 const STORE = "binding";
-const WORKER_VERSION = "push-click-recovery-v2";
+const WORKER_VERSION = "push-privacy-v3";
 const CLICK_TTL = 120000;
 const NATIVE_TIMEOUT = 1500;
+// A pending native call may resolve after another account has taken over this browser.
+let navigation = null;
 let operations = Promise.resolve();
 function serial(task) { const next = operations.then(task, task); operations = next.catch(() => {}); return next; }
 function validBinding(value) { return value && typeof value.subscriptionId === "string" && /^[1-9]\d*$/.test(value.subscriptionId) && typeof value.bindingVersion === "string" && /^(0|[1-9]\d*)$/.test(value.bindingVersion); }
@@ -21,14 +23,17 @@ async function readBinding() {
   try { return await new Promise((resolve, reject) => { const transaction = db.transaction(STORE, "readonly"); const request = transaction.objectStore(STORE).get("current"); request.onsuccess = () => resolve(validBinding(request.result) ? request.result : null); request.onerror = () => reject(new Error("Push binding unavailable")); }); }
   finally { db.close(); }
 }
-async function saveBinding(value) {
-  return editState(({ store, pending, diagnostics }) => {
+async function saveBinding(value, expected) {
+  return editState(({ store, current, pending }) => {
+    // The comparison and the change (including any click) must commit in the same transaction.
+    if (!(expected === null && current === null) && !sameBinding(expected, current)) return false;
     if (value) store.put({ subscriptionId: value.subscriptionId, bindingVersion: value.bindingVersion }, "current");
     else store.delete("current");
-    if (pending && (!value || !sameBinding(value, pending.binding))) {
-      store.delete("pending-click");
-      store.put({ ...diagnostics, lastRecovery: "CLEARED" }, "diagnostics");
+    if (!value || !sameBinding(current, value)) {
+      if (pending) store.delete("pending-click");
+      store.delete("diagnostics");
     }
+    return true;
   });
 }
 function sameBinding(a, b) { return validBinding(a) && validBinding(b) && a.subscriptionId === b.subscriptionId && a.bindingVersion === b.bindingVersion; }
@@ -66,22 +71,29 @@ async function editState(edit) {
     }
   }); } finally { db.close(); }
 }
-async function updateDiagnostics(patch) {
-  await editState(({ store, diagnostics }) => { store.put({ ...diagnostics, ...patch }, "diagnostics"); });
+async function updateDiagnostics(intent, patch) {
+  if (intent !== navigation) return false;
+  return editState(({ store, current, diagnostics }) => {
+    if (intent !== navigation || (intent.binding === null ? current !== null : !sameBinding(current, intent.binding))) return false;
+    store.put({ ...diagnostics, ...patch }, "diagnostics");
+    return true;
+  });
 }
 async function clickDestination(data) {
   return editState(({ store, current, diagnostics }) => {
     const bound = sameBinding(current, data?.binding);
+    // A stale personal click must not replace another account's pending destination, even with a generic one.
+    if (!bound && (data?.binding != null || current)) return null;
     const path = bound ? targetPath(data.targetPath) : "/notifications";
     store.put({ targetPath: path, binding: bound ? current : null, createdAt: Date.now() }, "pending-click");
     store.put({ ...diagnostics, clickReceivedAt: new Date().toISOString(), lastNativeResult: null,
       lastRecovery: "PENDING", windowCount: null, targetMatched: null }, "diagnostics");
-    return path;
+    return { path, binding: current };
   });
 }
-async function takeClick() {
+async function takeClick(expected) {
   return editState(({ store, current, pending, diagnostics }) => {
-    if (!pending) return null;
+    if (!pending || (!(expected === null && current === null) && !sameBinding(expected, current))) return null;
     const age = Date.now() - pending.createdAt;
     let outcome, path = null;
     if (!Number.isSafeInteger(pending.createdAt) || !Number.isFinite(age) || age < 0 || age >= CLICK_TTL) outcome = "EXPIRED";
@@ -114,10 +126,10 @@ function matchingTarget(client, url) {
   if (typeof client?.url !== "string") return null;
   try { return new URL(client.url).href === url; } catch { return false; }
 }
-async function nativeDiagnostics(result, prefix, targetMatched) {
+async function nativeDiagnostics(intent, result, prefix, targetMatched) {
   const patch = { lastNativeResult: `${prefix}_${result.ok ? "RESOLVED" : result.timedOut ? "TIMEOUT" : "REJECTED"}` };
   if (targetMatched !== undefined) patch.targetMatched = targetMatched;
-  try { await updateDiagnostics(patch); } catch { /* Diagnostics must not stop navigation. */ }
+  return updateDiagnostics(intent, patch);
 }
 async function closeNotifications() {
   const notifications = await self.registration.getNotifications();
@@ -129,11 +141,11 @@ self.addEventListener("message", (event) => {
   const reply = event.ports?.[0];
   if (!reply || !event.source?.url || new URL(event.source.url).origin !== self.location.origin) return;
   // Taking a click must not wait behind a suspended native navigation operation.
-  if (["READ_PUSH_BINDING", "TAKE_PUSH_CLICK", "READ_PUSH_DIAGNOSTICS"].includes(event.data?.type)) {
+  if (["READ_PUSH_BINDING", "CLAIM_PUSH_CLICK", "READ_PUSH_DIAGNOSTICS"].includes(event.data?.type)) {
     event.waitUntil((async () => {
       try {
         if (event.data.type === "READ_PUSH_BINDING") reply.postMessage({ ok: true, binding: await readBinding() });
-        else if (event.data.type === "TAKE_PUSH_CLICK") reply.postMessage({ ok: true, path: await takeClick() });
+        else if (event.data.type === "CLAIM_PUSH_CLICK") reply.postMessage({ ok: true, path: await takeClick(event.data.expected) });
         else reply.postMessage({ ok: true, diagnostics: await editState(({ diagnostics }) => diagnostics) });
       } catch { reply.postMessage({ ok: false }); }
     })());
@@ -141,12 +153,16 @@ self.addEventListener("message", (event) => {
   }
   event.waitUntil(serial(async () => {
     try {
-      if (event.data?.type === "SET_PUSH_BINDING" && (event.data.binding === null || validBinding(event.data.binding))) {
-        if (event.data.binding === null && event.data.preservePendingClick === true) {
-          await editState(({ store }) => store.delete("current"));
-        } else await saveBinding(event.data.binding);
-        // Old notifications must not remain visible after logout or account transfer.
-        await closeNotifications();
+      if (event.data?.type === "COMPARE_PUSH_BINDING" && (event.data.binding === null || validBinding(event.data.binding))
+          && (event.data.expected === null || validBinding(event.data.expected))) {
+        if (!await saveBinding(event.data.binding, event.data.expected)) {
+          reply.postMessage({ ok: false, binding: null });
+          return;
+        }
+        if (!sameBinding(event.data.expected, event.data.binding)) {
+          navigation = null;
+          await closeNotifications();
+        }
         reply.postMessage({ ok: true, binding: event.data.binding });
       } else reply.postMessage({ ok: false, binding: null });
     } catch { reply.postMessage({ ok: false, binding: null }); }
@@ -170,34 +186,40 @@ self.addEventListener("push", (event) => event.waitUntil(serial(async () => {
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
   event.waitUntil((async () => {
-    let path = "/notifications";
-    try { path = await serial(() => clickDestination(event.notification.data)); } catch { /* Native private fallback remains available. */ }
-    const url = new URL(path, self.location.origin).href;
-    const matched = await nativeCall(() => self.clients.matchAll({ type: "window", includeUncontrolled: true }));
-    const windows = matched.ok && Array.isArray(matched.value) ? matched.value : [];
-    try { await updateDiagnostics({ windowCount: windows.length }); } catch { /* Metadata only. */ }
-    for (const client of windows) {
-      if (new URL(client.url).origin !== self.location.origin) continue;
-      try { client.postMessage({ type: "JEONGEUM_PUSH_CLICK" }); } catch { /* The page can take the click when it resumes. */ }
-    }
-    for (const client of windows) {
-      if (new URL(client.url).origin !== self.location.origin) continue;
-      // Restore the app window before navigating; a failed window must not end the click.
-      const restored = await nativeCall(() => client.focus());
-      await nativeDiagnostics(restored, "EXISTING_FOCUS");
-      const navigation = await nativeCall(() => client.navigate(url));
-      await nativeDiagnostics(navigation, "EXISTING_NAVIGATE", navigation.ok ? matchingTarget(navigation.value, url) : null);
-      if (navigation.ok && navigation.value) {
-        const focused = await nativeCall(() => navigation.value.focus());
-        await nativeDiagnostics(focused, "NAVIGATED_FOCUS");
-        if (focused.ok) return;
+    let intent;
+    try {
+      intent = await serial(async () => {
+        const destination = await clickDestination(event.notification.data);
+        if (destination) navigation = destination;
+        return destination;
+      });
+      if (!intent || navigation !== intent) return;
+      const url = new URL(intent.path, self.location.origin).href;
+      const matched = await nativeCall(() => self.clients.matchAll({ type: "window", includeUncontrolled: true }));
+      const windows = matched.ok && Array.isArray(matched.value) ? matched.value : [];
+      if (!await updateDiagnostics(intent, { windowCount: windows.length })) return;
+      for (const client of windows) {
+        if (new URL(client.url).origin !== self.location.origin) continue;
+        try { client.postMessage({ type: "JEONGEUM_PUSH_CLICK" }); } catch { /* Page may resume later. */ }
       }
-    }
-    const opened = await nativeCall(() => self.clients.openWindow(url));
-    await nativeDiagnostics(opened, "OPEN_WINDOW", opened.ok ? matchingTarget(opened.value, url) : null);
-    if (opened.ok && opened.value) {
-      try { opened.value.postMessage({ type: "JEONGEUM_PUSH_CLICK" }); } catch { /* Read back after page initialization instead. */ }
-      await nativeDiagnostics(await nativeCall(() => opened.value.focus()), "OPENED_FOCUS");
-    }
+      for (const client of windows) {
+        if (new URL(client.url).origin !== self.location.origin) continue;
+        const restored = await nativeCall(() => client.focus());
+        if (!await nativeDiagnostics(intent, restored, "EXISTING_FOCUS")) return;
+        const moved = await nativeCall(() => client.navigate(url));
+        if (!await nativeDiagnostics(intent, moved, "EXISTING_NAVIGATE", moved.ok ? matchingTarget(moved.value, url) : null)) return;
+        if (moved.ok && moved.value) {
+          const focused = await nativeCall(() => moved.value.focus());
+          if (!await nativeDiagnostics(intent, focused, "NAVIGATED_FOCUS") || focused.ok) return;
+        }
+      }
+      const opened = await nativeCall(() => self.clients.openWindow(url));
+      if (!await nativeDiagnostics(intent, opened, "OPEN_WINDOW", opened.ok ? matchingTarget(opened.value, url) : null)) return;
+      if (opened.ok && opened.value) {
+        try { opened.value.postMessage({ type: "JEONGEUM_PUSH_CLICK" }); } catch { /* Page may resume later. */ }
+        await nativeDiagnostics(intent, await nativeCall(() => opened.value.focus()), "OPENED_FOCUS");
+      }
+    } catch { /* Unavailable binding storage cannot authorize another navigation. */ }
+    finally { if (navigation === intent) navigation = null; }
   })());
 });
