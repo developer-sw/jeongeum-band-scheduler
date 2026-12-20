@@ -31,7 +31,7 @@ public class VapidPushSender implements PushSender {
     private final HttpClient http=HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).followRedirects(HttpClient.Redirect.NEVER).build();
     public VapidPushSender(PushSettings settings,ObjectMapper json,Clock clock) { this.settings=settings; this.json=json; this.clock=clock; }
     @Override public boolean enabled() { return settings.enabled(); }
-    @Override public Result send(PushDelivery delivery) {
+    @Override public Result send(PushDelivery delivery, java.util.function.BooleanSupplier stillAuthorized) {
         if (!enabled()) { return Result.transientFailure("PUSH_DISABLED"); }
         URI endpoint;
         try { endpoint=PushInputs.endpoint(delivery.endpoint()); }
@@ -53,7 +53,13 @@ public class VapidPushSender implements PushSender {
             if (!endpoint.getHost().equals(sendUri.getHost())) { return new Result(400,"ENDPOINT_INVALID",null); }
             var request=HttpRequest.newBuilder(sendUri).timeout(Duration.ofSeconds(10));
             prepared.getHeaders().forEach(request::header);
-            HttpResponse<Void> result=http.send(request.POST(HttpRequest.BodyPublishers.ofByteArray(prepared.getBody())).build(),HttpResponse.BodyHandlers.discarding());
+            var outbound = request.POST(HttpRequest.BodyPublishers.ofByteArray(prepared.getBody())).build();
+            try {
+                if (!stillAuthorized.getAsBoolean()) { return Result.canceled(); }
+            } catch (RuntimeException unavailable) {
+                return Result.transientFailure("PUSH_CHECK_UNAVAILABLE");
+            }
+            HttpResponse<Void> result=http.send(outbound,HttpResponse.BodyHandlers.discarding());
             return Result.response(result.statusCode(),retryAfter(result.headers().firstValue("Retry-After").orElse(null),clock.instant()));
         } catch (InterruptedException interrupted) { Thread.currentThread().interrupt(); return Result.transientFailure("PUSH_INTERRUPTED"); }
         catch (java.io.IOException unavailable) { return Result.transientFailure("PUSH_NETWORK_UNAVAILABLE"); }

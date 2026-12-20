@@ -13,6 +13,7 @@ import kr.jeongeum.scheduler.common.concurrency.DirectoryMutationGuard;
 import kr.jeongeum.scheduler.common.security.MemberAccess;
 import kr.jeongeum.scheduler.exchange.service.ExchangeNotificationTransitions;
 import kr.jeongeum.scheduler.exchange.service.ExchangeService;
+import kr.jeongeum.scheduler.invitation.repository.InvitationRepository;
 import kr.jeongeum.scheduler.lifecycle.api.LifecycleRequests;
 import kr.jeongeum.scheduler.lifecycle.api.LifecycleResponse;
 import kr.jeongeum.scheduler.lifecycle.repository.LifecycleRepository;
@@ -42,11 +43,13 @@ public class LifecycleService {
     private final DirectoryMutationGuard guard;
     private final MemberAccess access;
     private final Clock clock;
+    private final InvitationRepository invitations;
 
     public LifecycleService(LifecycleRepository lifecycle,MemberRepository members,TeamRepository teams,
             ReservationRepository reservations,RecurringRepository recurring,PushSubscriptionRepository subscriptions,
             ExchangeService exchanges,ExchangeNotificationTransitions exchangeNotifications,NotificationPublisher notifications,
-            DirectoryMutationGuard guard,MemberAccess access,Clock clock) {
+            DirectoryMutationGuard guard,MemberAccess access,Clock clock, InvitationRepository invitations) {
+        this.invitations = invitations;
         this.lifecycle=lifecycle; this.members=members; this.teams=teams; this.reservations=reservations;
         this.recurring=recurring; this.subscriptions=subscriptions; this.exchanges=exchanges;
         this.exchangeNotifications=exchangeNotifications; this.notifications=notifications;
@@ -64,7 +67,11 @@ public class LifecycleService {
         if (input==null || target<=0) { throw ApiException.invalidInput(); }
         String digest=LifecycleInputs.keyDigest(key);
         long expected=DirectoryInputs.version(input.expectedVersion());
-        String reason=DirectoryInputs.text(input.reason(),500,false);
+        String reason=DirectoryInputs.text(input.reason(),32,false);
+        if (reason != null && !"ADMIN_DECISION".equals(reason)
+                && !(withdrawal && "MEMBER_REQUEST".equals(reason))) {
+            throw ApiException.invalidInput();
+        }
         String route=withdrawal?"/api/v1/users/"+target+"/withdraw":"/api/v1/teams/"+target+"/disband";
         String fingerprint=LifecycleInputs.digest("POST|"+route+"|"+expected+"|"
                 +(reason==null?"null":reason.length()+":"+reason));
@@ -131,10 +138,13 @@ public class LifecycleService {
         List<Long> affectedExchanges=lifecycle.affectedPendingExchanges(withdrawal,target);
         List<Long> canceledSourceExchanges=exchangeNotifications.pendingForReservations(
                 remaining.stream().map(Reservation::id).toList());
-        long operation=reservations.operation(withdrawal?"USER_WITHDRAW":"TEAM_DISBAND",actor,appliedAt,reason);
+        long operation=reservations.operation(withdrawal?"USER_WITHDRAW":"TEAM_DISBAND",actor,appliedAt,null);
         int assignments=0;
         if (withdrawal) {
+            // V14 closes credentials and membership together. Recipient cleanup belongs
+            // to this confirmed withdrawal even when ordinary invitation disposal is off.
             lifecycle.withdraw(target,appliedAt);
+            invitations.disposeForWithdrawnRecipient(target, appliedAt);
             for (long team:memberTeams) { teams.touch(team,appliedAt); }
         } else {
             lifecycle.disband(target,appliedAt);
@@ -147,7 +157,7 @@ public class LifecycleService {
                 reservations.quota(reservation,operation,-consumed,"RELEASE",appliedAt);
             }
             reservations.cancel(reservation.id(),actor,operation,appliedAt,
-                    reason==null?(withdrawal?"회원 탈퇴에 따른 취소":"팀 해체에 따른 취소"):reason);
+                    withdrawal?"회원 탈퇴에 따른 취소":"팀 해체에 따른 취소");
             reservations.cancelOccurrence(reservation.id(),appliedAt);
             notifications.reservationCancelledTo(reservations.find(reservation.id()).orElseThrow(),operation,appliedAt,capturedRecipients);
         }
@@ -156,8 +166,9 @@ public class LifecycleService {
         lifecycle.cancelInvalidExchangeJobs(affectedExchanges,appliedAt);
         int subscriptionsStopped=0,sessionsRevoked=0;
         if (withdrawal) {
-            subscriptionsStopped=subscriptions.deactivateUser(target,appliedAt);
+            subscriptionsStopped=subscriptions.disposeUser(target,appliedAt);
             lifecycle.cancelMemberJobs(target,appliedAt);
+            lifecycle.disposeInbox(target);
             sessionsRevoked=lifecycle.revokeSessions(target);
         } else { lifecycle.cancelTeamJobs(target,appliedAt); }
         return lifecycle.record(actor,digest,fingerprint,withdrawal,target,expected,resultVersion,operation,

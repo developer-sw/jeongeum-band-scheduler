@@ -1,5 +1,9 @@
 # REST API 설계
 
+> **V14 검토 후보** users/{id}/withdraw의 선택 reason은 MEMBER_REQUEST 또는 ADMIN_DECISION, teams/{id}/disband는 ADMIN_DECISION만 받는다. 일반 예약 취소는 사유를 받지 않는다. 탈퇴자 loginId는 null, 표시명과 명단명은 탈퇴 회원이다. 종료 명단·역할 변경은 거절한다. 보호된 브라우저 요청의 X-Jeongeum-Actor가 현재 회원과 다르면 SESSION_CHANGED로 거절한다. 기존 세션과 CSRF 검사를 그대로 적용한다. [탈퇴 개인정보 처리](WITHDRAWAL_PRIVACY.md)에 적용 조건과 제한을 정리했다. 아래 과거 기록과 충돌하면 이 후보의 설명을 우선한다. 운영 반영 전이다.
+
+> V14에서 과거 탈퇴자의 명단 개명·계정 역할 변경은 409 MEMBER_ALREADY_WITHDRAWN으로 거절한다. 회원 및 명단의 역할은 MEMBER로 표시한다. 초대 목록에 recipientWithdrawn(boolean)을 추가한다. 팀 응답의 members[].withdrawn이 true이면 이름은 ‘탈퇴 회원’, userId는 null, 역할은 MEMBER다. 과거 소속이 활성으로 남은 예외도 팀장으로 지정할 수 없다. 수신자가 탈퇴했으면 ‘탈퇴 회원’, 그 외 사용·회수·만료 건은 ‘종료된 초대’로 표시한다. 일반 초대 자동 정리 설정과 관계없이 활성 전체 관리자의 탈퇴 확정은 같은 거래에서 자격과 귀속 정보를 정리하고 200 WITHDRAWN을 반환한다. 마지막 활성 전체 관리자는 409 LAST_GLOBAL_ADMIN으로 보호한다. 소유를 입증하지 못한 Push 등록은 409 PUSH_PROOF_REQUIRED다. X-Jeongeum-Actor는 선택 헤더이며 이미 계정을 확인한 새 화면은 me·csrf 준비에도 이를 보낸다. 현재 회원이 없거나 다르면 401 SESSION_CHANGED다. 본래 CSRF·권한 검사는 따로 유지한다. 응답 형식과 구 클라이언트의 과거 사유 재시도는 혼용하지 않는다.
+
 갱신일: 2026-10-13 / 기준 시간대: `Asia/Seoul` / 기본 경로: `/api/v1`
 
 2026-11-04 후속 계약: 하루 22블록과 선택 날짜의 간단한 예약 요약을 구현하고 로컬 격리 검증을 완료했다. 새 V13의 실제 DB 적용·새 운영 배포는 미실행이며 [전일 시간·달력 요약](FULL_DAY_BOOKING_CALENDAR.md)의 상태를 따른다. API 경로·JSON 구조·31일 범위·권한·개인별/팀별 일반 60분 일일 120분 한도는 유지한다.

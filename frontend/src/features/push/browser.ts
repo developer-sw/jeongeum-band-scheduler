@@ -1,4 +1,4 @@
-import { ApiError } from "@/lib/api/client";
+import { ApiError, captureApiSession, currentApiActor } from "@/lib/api/client";
 import { deletePushDevice, registerPushDevice } from "./api";
 import type { PushBinding, PushDevice } from "./types";
 
@@ -55,15 +55,19 @@ async function workerMessage(registration: ServiceWorkerRegistration, message: R
     worker.postMessage(message, [channel.port2]);
   });
 }
-export async function workerBinding(registration: ServiceWorkerRegistration, binding: PushBinding | null | "READ", preservePendingClick = false) {
-  const reply = await workerMessage(registration, { type: binding === "READ" ? "READ_PUSH_BINDING" : "SET_PUSH_BINDING", binding: binding === "READ" ? undefined : binding, ...(preservePendingClick ? { preservePendingClick: true } : {}) });
+export function workerBinding(registration: ServiceWorkerRegistration, read: "READ"): Promise<PushBinding | null>;
+export function workerBinding(registration: ServiceWorkerRegistration, binding: PushBinding | null, expected: PushBinding | null): Promise<PushBinding | null>;
+export async function workerBinding(registration: ServiceWorkerRegistration, binding: PushBinding | null | "READ", expected?: PushBinding | null) {
+  const reply = await workerMessage(registration, binding === "READ" ? { type: "READ_PUSH_BINDING" }
+    : { type: "COMPARE_PUSH_BINDING", binding, expected });
   return reply.binding as PushBinding | null;
 }
+
 export function allowedPushClickPath(value: unknown): string | null {
   return typeof value === "string" && value.trim() === value && !/[\\\r\n#]/.test(value) && (value === "/notifications" || /^\/notices\/[1-9]\d*$/.test(value) || /^\/reservations\?reservationId=[1-9]\d*$/.test(value) || /^\/exchanges\?exchangeId=[1-9]\d*$/.test(value)) ? value : null;
 }
-export async function takePendingPushClick(registration: ServiceWorkerRegistration) {
-  const reply = await workerMessage(registration, { type: "TAKE_PUSH_CLICK" });
+export async function takePendingPushClick(registration: ServiceWorkerRegistration, expected: PushBinding) {
+  const reply = await workerMessage(registration, { type: "CLAIM_PUSH_CLICK", expected });
   if (reply.path === null) return null;
   const path = allowedPushClickPath(reply.path);
   if (!path) throw new Error("Invalid Push click destination");
@@ -89,41 +93,72 @@ export async function readPushClickDiagnostics(): Promise<PushClickDiagnostics |
     || !(data.targetMatched === null || typeof data.targetMatched === "boolean")) throw new Error("Invalid Push diagnostics");
   return { workerVersion: data.workerVersion, clickReceivedAt: data.clickReceivedAt, lastNativeResult: data.lastNativeResult, lastRecovery: data.lastRecovery, windowCount: data.windowCount, targetMatched: data.targetMatched } as PushClickDiagnostics;
 }
-export async function clearCurrentPushBinding() {
-  const registration = await pushWorker();
-  if (registration) await workerBinding(registration, null);
+// Volatile proof from this tab only. Never infer ownership by reading the latest shared state during logout.
+let confirmed: { actor: string | null; binding: PushBinding } | null = null;
+export function rememberPushBinding(binding: PushBinding | null) {
+  confirmed = binding ? { actor: currentApiActor(), binding } : null;
 }
-/** Browser storage/message failures must not prevent the server from ending a session. */
-export async function cleanupCurrentPushDevice(): Promise<{ browserCleanupComplete: boolean }> {
-  let complete = true;
-  try { await clearCurrentPushBinding(); } catch { complete = false; }
-  try { const registration = await pushWorker(); const subscription = await registration?.pushManager.getSubscription(); await subscription?.unsubscribe(); } catch { complete = false; }
-  return { browserCleanupComplete: complete };
+
+const bindingLock = "jeongeum-push-subscription";
+async function withBrowserLock<T>(task: (exclusive: boolean) => Promise<T>) {
+  if (!navigator.locks) return task(false);
+  return navigator.locks.request(bindingLock, { ifAvailable: true }, (lock) => {
+    if (!lock) throw new DOMException("Push state is changing", "AbortError");
+    return task(true);
+  });
 }
+
+/** Without both a matching generation and an exclusive lock, never unsubscribe a shared browser. */
+export async function cleanupCurrentPushDevice(
+  expected = confirmed?.actor === currentApiActor() ? confirmed.binding : null,
+): Promise<{ browserCleanupComplete: boolean }> {
+  if (expected === confirmed?.binding) confirmed = null;
+  try {
+    if (typeof navigator === "undefined" || !("serviceWorker" in navigator)) return { browserCleanupComplete: true };
+    return await withBrowserLock(async (exclusive) => {
+      const registration = await pushWorker();
+      if (!registration) return { browserCleanupComplete: true };
+      if (!expected) return { browserCleanupComplete: !(await workerBinding(registration, "READ")) && !(await registration.pushManager.getSubscription()) };
+      await workerBinding(registration, null, expected);
+      const subscription = await registration.pushManager.getSubscription();
+      return { browserCleanupComplete: !subscription || exclusive && await subscription.unsubscribe() };
+    });
+  } catch { return { browserCleanupComplete: false }; }
+}
+
 /** Server confirmation precedes the UI's off state. Other devices never touch this browser. */
 export async function disablePushDevice(device: PushDevice, signal?: AbortSignal): Promise<{ browserCleanupComplete: boolean }> {
   await deletePushDevice(device.id, signal);
-  if (signal?.aborted) throw new DOMException("Canceled", "AbortError");
+  signal?.throwIfAborted();
   if (!device.currentDevice) return { browserCleanupComplete: true };
-  return cleanupCurrentPushDevice();
+  return cleanupCurrentPushDevice({ subscriptionId: device.id, bindingVersion: device.bindingVersion });
 }
-/** Call directly from a user's click: requestPermission runs before the first await. */
+
+/** Call directly from a user's click. No permissions or mutations are replayed on recovery. */
 export async function enableCurrentDevice(publicKey: string, deviceName: string, signal?: AbortSignal): Promise<PushDevice> {
   if (pushCapability() !== "AVAILABLE") throw new DOMException("Push is unavailable", "NotAllowedError");
   if (!navigator.onLine) throw new ApiError(0, "OFFLINE", "");
+  const check = captureApiSession();
+  check(signal);
   const key = applicationServerKey(publicKey);
   const permission = Notification.permission === "granted" ? "granted" : await Notification.requestPermission();
   if (permission !== "granted") throw new DOMException("Notification permission not granted", "NotAllowedError");
-  const registration = await pushWorker(true);
-  if (!registration) throw new Error("Push worker unavailable");
-  // Keep stale ownership unbound until the authenticated server confirms this account.
-  await workerBinding(registration, null);
-  const subscription = await registration.pushManager.getSubscription() ?? await registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
-  const serialized = subscription.toJSON();
-  if (!serialized.endpoint || !serialized.keys?.p256dh || !serialized.keys?.auth) throw new Error("Push subscription unavailable");
-  const device = await registerPushDevice({ endpoint: serialized.endpoint, keys: { p256dh: serialized.keys.p256dh, auth: serialized.keys.auth }, deviceName: deviceName.trim() || "내 기기" }, signal);
-  if (signal?.aborted) throw new DOMException("Canceled", "AbortError");
-  await workerBinding(registration, { subscriptionId: device.id, bindingVersion: device.bindingVersion });
-  if (signal?.aborted) { await workerBinding(registration, null); throw new DOMException("Canceled", "AbortError"); }
-  return device;
+  check(signal);
+  return withBrowserLock(async () => {
+    const registration = await pushWorker(true);
+    if (!registration) throw new Error("Push worker unavailable");
+    const previous = await workerBinding(registration, "READ");
+    check(signal);
+    const subscription = await registration.pushManager.getSubscription() ?? await registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
+    const serialized = subscription.toJSON();
+    if (!serialized.endpoint || !serialized.keys?.p256dh || !serialized.keys?.auth) throw new Error("Push subscription unavailable");
+    check(signal);
+    const device = await registerPushDevice({ endpoint: serialized.endpoint, keys: { p256dh: serialized.keys.p256dh, auth: serialized.keys.auth }, deviceName: deviceName.trim() || "내 기기" }, signal);
+    check(signal);
+    const next = { subscriptionId: device.id, bindingVersion: device.bindingVersion };
+    await workerBinding(registration, next, previous);
+    check(signal);
+    rememberPushBinding(next);
+    return device;
+  });
 }

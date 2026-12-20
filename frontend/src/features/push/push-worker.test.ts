@@ -44,8 +44,8 @@ function worker() {
   runInContext(script, createContext({ self, indexedDB: { open: () => { const request: { result: typeof db; onsuccess?: () => void } = { result: db }; queueMicrotask(() => request.onsuccess?.()); return request; } }, URL, Promise, Date, setTimeout, clearTimeout }));
   async function emit(type: string, event: WorkerEvent) { const pending: Promise<unknown>[] = []; listeners.get(type)?.({ ...event, waitUntil: (promise) => pending.push(promise) }); await Promise.all(pending); }
   async function message(data: unknown, origin = "https://jeongeum.example/") { const reply = vi.fn(); await emit("message", { source: { url: origin }, ports: [{ postMessage: reply }], data }); return reply; }
-  async function set(value: PushBinding | null, origin = "https://jeongeum.example/", preservePendingClick = false) { return message({ type: "SET_PUSH_BINDING", binding: value, preservePendingClick }, origin); }
-  async function take(origin = "https://jeongeum.example/") { return (await message({ type: "TAKE_PUSH_CLICK" }, origin)).mock.calls[0]?.[0]; }
+  async function set(value: PushBinding | null, origin = "https://jeongeum.example/") { return message({ type: "COMPARE_PUSH_BINDING", binding: value, expected: storage.get("current") ?? null }, origin); }
+  async function take(origin = "https://jeongeum.example/") { return (await message({ type: "CLAIM_PUSH_CLICK", expected: storage.get("current") ?? null }, origin)).mock.calls[0]?.[0]; }
   async function diagnostics() { return (await message({ type: "READ_PUSH_DIAGNOSTICS" })).mock.calls[0]?.[0]?.diagnostics; }
   async function push(payload: unknown) { await emit("push", { data: { json: () => payload } }); return shown.at(-1)!; }
   return { set, push, shown, emit, message, take, diagnostics, storage, postMessage, openedMessage, openWindow, navigate, initialFocus, focus, openedFocus, self, listeners, binding: () => storage.get("current") ?? null };
@@ -75,7 +75,40 @@ describe("Push-only service worker lifecycle and private payload boundaries", ()
   it("clears the persisted binding and displayed notifications before acknowledging logout", async () => { const fixture = worker(); await fixture.set(binding); await fixture.push(payload); const reply = await fixture.set(null); expect(fixture.binding()).toBeNull(); expect(fixture.shown[0].closed).toBe(true); expect(reply).toHaveBeenCalledWith({ ok: true, binding: null }); expect((await fixture.push(payload)).body).not.toBe(payload.body); });
   it("does not permit another origin or an invalid binding message to assign the device", async () => { const fixture = worker(); const external = await fixture.set(binding, "https://outside.example/"); expect(external).not.toHaveBeenCalled(); expect(fixture.binding()).toBeNull(); for (const value of [{ ...binding, subscriptionId: "../other" }, { ...binding, subscriptionId: "0" }, ...["-1", "00", "01", "1.0", ""].map((bindingVersion) => ({ ...binding, bindingVersion }))]) { const invalid = await fixture.set(value); expect(invalid).toHaveBeenCalledWith({ ok: false, binding: null }); expect(fixture.binding()).toBeNull(); } });
   it("sanitizes Push destinations and never opens an outside or privileged link", async () => { const fixture = worker(); await fixture.set(binding); for (const path of ["https://outside.example/", "//outside.example", "/admin/members", "/notices/41#outside", "/notices/../account", "/reservations?reservationId=41&returnUrl=https://outside.example", "/\\outside", "/exchanges?exchangeId=41\n"]) { const notification = await fixture.push({ ...payload, targetPath: path }); expect(notification.data.targetPath).toBe("/notifications"); await fixture.emit("notificationclick", { notification }); expect(fixture.navigate).toHaveBeenLastCalledWith("https://jeongeum.example/notifications"); } expect(fixture.openWindow).not.toHaveBeenCalled(); });
-  it("rechecks the binding on notification click, returning a switched account to its own inbox", async () => { const fixture = worker(); await fixture.set(binding); const notification = await fixture.push(payload); await fixture.set({ subscriptionId: "72", bindingVersion: "3" }); await fixture.emit("notificationclick", { notification }); expect(fixture.navigate).toHaveBeenCalledWith("https://jeongeum.example/notifications"); expect(fixture.focus).toHaveBeenCalledOnce(); });
+  it("ignores an old click without overwriting the new account's pending click", async () => {
+    const fixture = worker();
+    await fixture.set(binding);
+    const older = await fixture.push(payload);
+    const newer = { subscriptionId: "72", bindingVersion: "3" };
+    await fixture.set(newer);
+    const notification = await fixture.push({ ...payload, ...newer, targetPath: "/notices/72" });
+    await fixture.emit("notificationclick", { notification });
+    const saved = structuredClone([...fixture.storage]);
+    await fixture.emit("notificationclick", { notification: older });
+    expect([...fixture.storage]).toEqual(saved);
+    expect(fixture.navigate).toHaveBeenCalledExactlyOnceWith("https://jeongeum.example/notices/72");
+    expect(fixture.postMessage).toHaveBeenCalledOnce();
+    expect((await fixture.take()).path).toBe("/notices/72");
+  });
+  it.each([null, { subscriptionId: "72", bindingVersion: "3" }])(
+    "drops native continuations and diagnostics when ownership changes during focus to %j", async (next) => {
+      vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
+      const fixture = worker();
+      await fixture.set(binding);
+      const notification = await fixture.push(payload);
+      fixture.initialFocus.mockImplementation(() => new Promise(() => {}));
+      const pending = fixture.emit("notificationclick", { notification });
+      await vi.advanceTimersByTimeAsync(0);
+      expect(fixture.initialFocus).toHaveBeenCalledOnce();
+      await fixture.set(next);
+      await vi.advanceTimersByTimeAsync(2000);
+      await pending;
+      expect(fixture.navigate).not.toHaveBeenCalled();
+      expect(fixture.openWindow).not.toHaveBeenCalled();
+      expect(fixture.binding()).toEqual(next);
+      expect(fixture.storage.has("pending-click")).toBe(false);
+      expect(fixture.storage.has("diagnostics")).toBe(false);
+    });
   it("restores an existing window before navigating and then focuses the returned window", async () => {
     const fixture = worker(); await fixture.set(binding); const notification = await fixture.push(payload);
     await fixture.emit("notificationclick", { notification });
@@ -168,7 +201,8 @@ describe("Push-only service worker lifecycle and private payload boundaries", ()
     await fixture.set(null);
     await fixture.emit("notificationclick", { notification: loggedOutNotification });
     expect(fixture.openWindow).toHaveBeenLastCalledWith("https://jeongeum.example/notifications");
-    expect(fixture.openWindow).toHaveBeenCalledTimes(3);
+    expect(fixture.openWindow).toHaveBeenCalledOnce();
+    expect(fixture.storage.size).toBe(0);
   });
   it("recovers a clicked destination once even when native navigation resolves at the previous URL", async () => {
     const fixture = worker(); await fixture.set(binding); const notification = await fixture.push(payload);
@@ -176,28 +210,47 @@ describe("Push-only service worker lifecycle and private payload boundaries", ()
     await fixture.emit("notificationclick", { notification });
     expect(fixture.storage.get("pending-click")).toMatchObject({ targetPath: payload.targetPath, binding });
     expect(fixture.postMessage).toHaveBeenCalledExactlyOnceWith({ type: "JEONGEUM_PUSH_CLICK" });
-    expect(await fixture.diagnostics()).toMatchObject({ workerVersion: "push-click-recovery-v2", targetMatched: false, lastRecovery: "PENDING" });
+    expect(await fixture.diagnostics()).toMatchObject({ workerVersion: "push-privacy-v3", targetMatched: false, lastRecovery: "PENDING" });
     const results = await Promise.all([fixture.take(), fixture.take()]);
     expect(results.filter(result => result.path === payload.targetPath)).toHaveLength(1);
     expect(results.filter(result => result.path === null)).toHaveLength(1);
     expect(fixture.storage.has("pending-click")).toBe(false);
     expect(await fixture.diagnostics()).toMatchObject({ lastRecovery: "CONSUMED" });
   });
-  it("preserves a click through temporary authentication reconciliation and waits for its binding", async () => {
-    const fixture = worker(); await fixture.set(binding); const notification = await fixture.push(payload);
-    await fixture.emit("notificationclick", { notification });
-    await fixture.set(null, undefined, true);
-    expect(await fixture.take()).toEqual({ ok: true, path: null });
-    expect(fixture.storage.has("pending-click")).toBe(true);
-    expect(await fixture.diagnostics()).toMatchObject({ lastRecovery: "WAITING_FOR_BINDING" });
+  it("preserves a pending click when the same generation is reconfirmed", async () => {
+    const fixture = worker();
     await fixture.set(binding);
-    expect(await fixture.take()).toEqual({ ok: true, path: payload.targetPath });
+    const notification = await fixture.push(payload);
+    await fixture.emit("notificationclick", { notification });
+    await fixture.set(binding);
+    expect((await fixture.take()).path).toBe(payload.targetPath);
+  });
+
+  it("a stale tab cannot clear, restore or consume a replacement binding or its pending click", async () => {
+    const fixture = worker();
+    await fixture.set(binding);
+    const next = { ...binding, bindingVersion: "3" };
+    await fixture.set(next);
+    const notification = await fixture.push({ ...payload, ...next });
+    await fixture.emit("notificationclick", { notification });
+    const retained = structuredClone([...fixture.storage]);
+    for (const update of [
+      { type: "COMPARE_PUSH_BINDING", expected: binding, binding: null },
+      { type: "COMPARE_PUSH_BINDING", expected: null, binding },
+      { type: "SET_PUSH_BINDING", binding: null },
+      { type: "COMPARE_PUSH_BINDING", binding: null },
+    ]) expect(await fixture.message(update)).toHaveBeenCalledWith({ ok: false, binding: null });
+    expect(await fixture.message({ type: "CLAIM_PUSH_CLICK", expected: binding })).toHaveBeenCalledWith({ ok: true, path: null });
+    expect([...fixture.storage]).toEqual(retained);
+    expect((await fixture.take()).path).toBe(payload.targetPath);
+    await fixture.set(null);
+    expect(fixture.storage.size).toBe(0);
   });
   it("clears a pending click on logout or when a different account binding is assigned", async () => {
     const fixture = worker(); await fixture.set(binding); const first = await fixture.push(payload);
     await fixture.emit("notificationclick", { notification: first }); await fixture.set(null);
     expect(await fixture.take()).toEqual({ ok: true, path: null });
-    expect(await fixture.diagnostics()).toMatchObject({ lastRecovery: "CLEARED" });
+    expect(fixture.storage.has("diagnostics")).toBe(false);
     await fixture.set(binding); const second = await fixture.push(payload);
     await fixture.emit("notificationclick", { notification: second });
     await fixture.set({ subscriptionId: "72", bindingVersion: "3" });
@@ -229,13 +282,13 @@ describe("Push-only service worker lifecycle and private payload boundaries", ()
     expect(fixture.navigate).not.toHaveBeenCalled(); expect(fixture.openWindow).not.toHaveBeenCalled();
     expect(fixture.postMessage).not.toHaveBeenCalled();
     expect(await fixture.take()).toEqual({ ok: true, path: null });
-    expect(await fixture.diagnostics()).toEqual({ workerVersion: "push-click-recovery-v2", clickReceivedAt: null,
+    expect(await fixture.diagnostics()).toEqual({ workerVersion: "push-privacy-v3", clickReceivedAt: null,
       lastNativeResult: null, lastRecovery: null, windowCount: null, targetMatched: null });
   });
   it("rejects another origin's attempts to consume clicks or read diagnostics", async () => {
     const fixture = worker(); await fixture.set(binding); const notification = await fixture.push(payload);
     await fixture.emit("notificationclick", { notification });
-    for (const type of ["READ_PUSH_BINDING", "TAKE_PUSH_CLICK", "READ_PUSH_DIAGNOSTICS"]) {
+    for (const type of ["READ_PUSH_BINDING", "CLAIM_PUSH_CLICK", "READ_PUSH_DIAGNOSTICS"]) {
       expect(await fixture.message({ type }, "https://outside.example/")).not.toHaveBeenCalled();
     }
     expect(await fixture.take()).toEqual({ ok: true, path: payload.targetPath });
@@ -267,7 +320,7 @@ describe("Push-only service worker lifecycle and private payload boundaries", ()
     expect(await fixture.message({ type: "READ_PUSH_BINDING" })).toHaveBeenCalledWith({ ok: true, binding });
     expect(await fixture.take()).toEqual({ ok: true, path: payload.targetPath });
     const during = await fixture.diagnostics();
-    expect(during).toMatchObject({ workerVersion: "push-click-recovery-v2", lastRecovery: "CONSUMED", windowCount: 1 });
+    expect(during).toMatchObject({ workerVersion: "push-privacy-v3", lastRecovery: "CONSUMED", windowCount: 1 });
     expect(new Date(during.clickReceivedAt).getTime()).not.toBeNaN();
     await vi.advanceTimersByTimeAsync(4500); await click;
     const final = await fixture.diagnostics();
@@ -281,7 +334,7 @@ describe("Push-only service worker lifecycle and private payload boundaries", ()
     const fixture = worker();
     fixture.storage.set("diagnostics", { clickReceivedAt: "private account", lastNativeResult: "https://private.endpoint/",
       lastRecovery: "private-session", windowCount: -1, targetMatched: "private", targetPath: "/notices/41", binding });
-    expect(await fixture.diagnostics()).toEqual({ workerVersion: "push-click-recovery-v2", clickReceivedAt: null,
+    expect(await fixture.diagnostics()).toEqual({ workerVersion: "push-privacy-v3", clickReceivedAt: null,
       lastNativeResult: null, lastRecovery: null, windowCount: null, targetMatched: null });
   });
   it("reconciles ownership immediately while two native windows hang without a delayed binding clear", async () => {
@@ -301,8 +354,7 @@ describe("Push-only service worker lifecycle and private payload boundaries", ()
     let reconciled = false;
     const reconciliation = (async () => {
       expect(await fixture.message({ type: "READ_PUSH_BINDING" })).toHaveBeenCalledWith({ ok: true, binding });
-      expect(await fixture.set(null, undefined, true)).toHaveBeenCalledWith({ ok: true, binding: null });
-      expect(fixture.binding()).toBeNull();
+      expect(fixture.binding()).toEqual(binding);
       // The page has verified the current device through the normal authenticated API.
       expect(await fixture.set(binding)).toHaveBeenCalledWith({ ok: true, binding });
       reconciled = true;

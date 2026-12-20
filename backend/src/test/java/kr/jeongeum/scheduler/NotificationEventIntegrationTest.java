@@ -130,9 +130,14 @@ class NotificationEventIntegrationTest {
         ReservationResponse created = teamReservation(author, team, TODAY, "B07");
         assertRecipients("RESERVATION_CREATED", Set.of(author.id(), active.id()));
         String cancelKey = key();
+        assertThrows(ApiException.class, () -> reservations.cancel(author.id(), id(created), cancelKey,
+                new ReservationRequests.Cancel(created.version(), "합성 취소")));
+        assertEquals(0, eventCount("RESERVATION_CANCELED"));
         ReservationResponse canceled = reservations.cancel(author.id(), id(created), cancelKey,
-                new ReservationRequests.Cancel(created.version(), "합성 취소")).reservation();
-        reservations.cancel(author.id(), id(created), cancelKey, new ReservationRequests.Cancel(created.version(), "합성 취소"));
+                new ReservationRequests.Cancel(created.version(), null)).reservation();
+        reservations.cancel(author.id(), id(created), cancelKey, new ReservationRequests.Cancel(created.version(), null));
+        assertEquals("예약 취소", jdbc.queryForObject("SELECT cancel_reason FROM reservations WHERE id=?",
+                String.class, id(created)));
         reservations.cancel(author.id(), id(created), key(), new ReservationRequests.Cancel(canceled.version(), null));
         assertRecipients("RESERVATION_CANCELED", Set.of(author.id(), active.id()));
         assertEquals(4, count("notifications"));

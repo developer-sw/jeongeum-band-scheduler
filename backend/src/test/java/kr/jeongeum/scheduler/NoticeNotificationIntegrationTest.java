@@ -164,7 +164,7 @@ class NoticeNotificationIntegrationTest {
     @Test void recipientsAreExactlyActiveAtCreationAndLaterJoinDoesNotBackfill() throws Exception {
         Person active=person("MEMBER"),inactive=person("MEMBER"),withdrawn=person("MEMBER");
         jdbc.update("UPDATE users SET status='INACTIVE',version=version+1 WHERE id=?",inactive.member().id());
-        jdbc.update("UPDATE users SET status='WITHDRAWN',version=version+1 WHERE id=?",withdrawn.member().id());
+        AccountStatusFixture.close(jdbc, withdrawn.member().id(), "WITHDRAWN");
         create("중요","본문",true); assertEquals(List.of(admin.member().id(),active.member().id()),jdbc.queryForList("SELECT user_id FROM notifications ORDER BY user_id",Long.class));
         Person newcomer=person("MEMBER"); assertEquals(0,inbox(newcomer.client(),"").get("notifications").size()); assertEquals(1,list(newcomer.client(),"").get("notices").size());
     }

@@ -889,7 +889,7 @@ class ReservationChangeIntegrationTest {
             Person owner = person("MEMBER");
             LocalDate date = "INACTIVE".equals(state) ? TODAY : TODAY.plusDays(1);
             JsonNode source = success(create(owner.client(), personal(date, "B01", "DRUMS")), 201);
-            jdbc.update("UPDATE users SET status=?,version=version+1 WHERE id=?", state, owner.member().id());
+            AccountStatusFixture.close(jdbc, owner.member().id(), state);
             assertFalse(detail(administrator.client(), source).get("canChange").asBoolean());
             assertUnchangedFailure(administrator.client(), source, changeBody(source, date, "B02", List.of("DRUMS")), 403, "INACTIVE_USER");
             assertUnchangedFailure(administrator.client(), source, changeBody(source, date, "B01", List.of("DRUMS")), 403, "INACTIVE_USER");
@@ -910,7 +910,7 @@ class ReservationChangeIntegrationTest {
             join(group, leader, true);
             LocalDate date = "INACTIVE".equals(state) ? TODAY : TODAY.plusDays(1);
             JsonNode source = success(create(creator.client(), teamBody(date, "B01", group)), 201);
-            jdbc.update("UPDATE users SET status=?,version=version+1 WHERE id=?", state, creator.member().id());
+            AccountStatusFixture.close(jdbc, creator.member().id(), state);
             assertTrue(detail(leader.client(), source).get("canChange").asBoolean());
             JsonNode first = changed(leader.client(), source, date, "B02", null);
             JsonNode last = changed(administrator.client(), first, date, "B03", null);

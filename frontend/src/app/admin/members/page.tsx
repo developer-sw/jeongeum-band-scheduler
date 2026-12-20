@@ -60,6 +60,9 @@ function MemberCard({ person, accounts, allAccounts, pending, roleTarget, roleNo
     }
   }, [completed]);
 
+  if (account?.status === "WITHDRAWN" || entry?.accountStatus === "WITHDRAWN") {
+    return <li className="rounded-2xl border border-navy/15 bg-paper p-5"><h3 className="font-bold">탈퇴 회원</h3></li>;
+  }
   return <li aria-busy={pending && Boolean(selected)} className="min-w-0 rounded-2xl border border-navy/15 bg-white p-5">
     <div className="flex flex-wrap items-start justify-between gap-3">
       <div className="min-w-0"><h3 className="font-bold break-words">{displayName}</h3><p className="mt-1 text-xs text-navy-soft">{entry ? `명단 번호 #${entry.id}` : "명단 연결 전"}</p></div>
@@ -93,9 +96,11 @@ function MemberManager() {
   const [linkTarget, setLinkTarget] = useState<{ entry: RosterEntry; account: AdminMember } | null>(null);
   const [roleTarget, setRoleTarget] = useState<RoleTarget | null>(null);
   const [roleNotice, setRoleNotice] = useState<RoleNotice | null>(null);
-  const [withdrawTarget, setWithdrawTarget] = useState<AdminMember | null>(null);
+  const [withdrawTarget, setWithdrawTarget] = useState<Pick<AdminMember, "id" | "version"> | null>(null);
   const busy = action.pending || roleAction.pending || withdrawTarget !== null;
-  const unlinkedAccounts = (accounts.data ?? []).filter((account) => !account.rosterEntryId && account.status === "ACTIVE");
+  const linked = new Set(roster.data?.map((entry) => entry.userId));
+  const unlinkedAccounts = (accounts.data ?? []).filter((account) => !account.rosterEntryId
+    && account.status === "ACTIVE" && !linked.has(account.id));
   const loading = roster.isPending || accounts.isPending;
   const loadError = roster.error ?? accounts.error;
   const groups = groupMembers(roster.data ?? [], accounts.data ?? []);
@@ -104,9 +109,15 @@ function MemberManager() {
     { id: "directory-leaders", title: "팀장", description: "전체 관리자를 제외한 현재 팀장이에요. 여러 팀의 팀장이어도 한 번만 표시해요.", people: groups.leaders, empty: "전체 관리자를 제외한 팀장이 없어요." },
     { id: "directory-members", title: "일반 회원", description: "전체 관리자·팀장이 아닌 구성원과 가입 전 명단이에요. 각 카드에서 전체 관리자로 지정할 수 있어요.", people: groups.members, empty: "이 영역에 표시할 구성원이 없어요." },
   ];
-  const target = withdrawTarget ? { kind: "WITHDRAW" as const, id: withdrawTarget.id, name: `${withdrawTarget.displayName} · ${withdrawTarget.loginId}`, version: withdrawTarget.version } : null;
   const currentTarget = accounts.data?.find((account) => account.id === withdrawTarget?.id);
-  const targetAllowed = !accounts.error && Boolean(currentTarget && !withdrawalBlock(currentTarget, accounts.data ?? []));
+  const linkCurrent = !loadError && linkTarget && unlinkedAccounts.some((account) => account.id === linkTarget.account.id
+    && account.version === linkTarget.account.version) && roster.data?.some((entry) => entry.id === linkTarget.entry.id
+    && entry.version === linkTarget.entry.version && entry.userId === null && entry.accountStatus === null);
+  const targetHidden = Boolean(loadError) || !currentTarget || currentTarget.status === "WITHDRAWN"
+    || roster.data?.some((entry) => entry.userId === currentTarget.id && entry.accountStatus === "WITHDRAWN");
+  const target = withdrawTarget ? { kind: "WITHDRAW" as const, id: withdrawTarget.id,
+    name: targetHidden ? "탈퇴 회원" : [currentTarget.displayName, currentTarget.loginId].join(" · "), version: withdrawTarget.version } : null;
+  const targetAllowed = !targetHidden && !accounts.error && Boolean(currentTarget && !withdrawalBlock(currentTarget, accounts.data ?? []));
 
   async function withdraw(reason = "", retry = false) {
     if (!target) return;
@@ -134,7 +145,7 @@ function MemberManager() {
     await change((signal) => updateRosterEntry(entry, value.trim(), signal), "명단 이름을 수정했어요. 계정 연결과 팀 소속은 유지돼요.");
   }
   async function confirmLink() {
-    if (!linkTarget) return;
+    if (!linkTarget || !linkCurrent) return;
     const { entry, account } = linkTarget;
     if (await change((signal) => linkAccount(entry, account.id, signal), "명단과 계정을 연결했어요. 미리 배정한 팀·팀장 역할과 기존 계정의 권한이 유지돼요.")) setLinkTarget(null);
   }
@@ -165,7 +176,7 @@ function MemberManager() {
     {!loading && !loadError && <nav aria-label="역할별 명단 바로가기" className="grid grid-cols-1 gap-3 sm:grid-cols-3">{sections.map((section) => <a key={section.id} href={`#${section.id}`} className="flex items-center justify-between gap-3 rounded-2xl border border-navy/15 bg-white px-5 py-4 font-bold"><span>{section.title}</span><span className="rounded-full bg-paper px-3 py-1 text-sm tabular-nums">{section.people.length}명</span></a>)}</nav>}
     <form onSubmit={(event) => void create(event)} method="post" className="space-y-4 rounded-3xl bg-paper p-6 sm:p-8" aria-busy={busy}><h2 className="text-xl font-bold">가입 전 명단 등록</h2><Field id="new-roster-name" label="이름" hint="동명이인도 각각 등록할 수 있어요. 연결과 팀 배정은 명단 번호로 구분해요."><input id="new-roster-name" className={inputClass} value={name} onChange={(event) => setName(event.target.value)} required disabled={busy} autoComplete="off" aria-describedby="new-roster-name-hint" /></Field><button type="submit" className={primaryButton} disabled={busy}>{busy ? "처리하는 중…" : "명단 등록"}</button></form>
     <FormError message={validation ?? action.error} />{notice && <p role="status" className="rounded-xl bg-paper p-4 text-sm leading-7">{notice}</p>}
-    {linkTarget && <Confirmation title={`${linkTarget.entry.name} 명단 #${linkTarget.entry.id}에 이 계정을 연결할까요?`} description={`${linkTarget.account.displayName} · ${linkTarget.account.loginId} (계정 #${linkTarget.account.id}). 팀·팀장 배정과 현재 계정 권한은 유지되고 미사용 초대는 해지돼요. 연결 후 카드의 ‘전체 관리자 지정’으로 권한을 바꿀 수 있어요. 본인 계정인지 확인해 주세요.`} pending={busy} onConfirm={() => void confirmLink()} onCancel={() => setLinkTarget(null)} confirmLabel="계정 연결" />}
+    {linkTarget && linkCurrent && <Confirmation title={`${linkTarget.entry.name} 명단 #${linkTarget.entry.id}에 이 계정을 연결할까요?`} description={`${linkTarget.account.displayName} · ${linkTarget.account.loginId} (계정 #${linkTarget.account.id}). 팀·팀장 배정과 현재 계정 권한은 유지되고 미사용 초대는 해지돼요. 연결 후 카드의 ‘전체 관리자 지정’으로 권한을 바꿀 수 있어요. 본인 계정인지 확인해 주세요.`} pending={busy} onConfirm={() => void confirmLink()} onCancel={() => setLinkTarget(null)} confirmLabel="계정 연결" />}
     <QueryState pending={loading} error={loadError} retry={() => void refreshDirectory(client)} />
     {!loading && !loadError && sections.map((section) => <section key={section.id} id={section.id} aria-labelledby={`${section.id}-title`} className={`${panelClass} scroll-mt-6`}>
       <div className="flex flex-wrap items-center gap-3"><h2 id={`${section.id}-title`} className="text-xl font-bold">{section.title}</h2><span className="rounded-full bg-paper px-3 py-1 text-sm font-semibold">{section.people.length}명</span></div>
@@ -179,7 +190,7 @@ function MemberManager() {
         onRename={(entry, value) => void rename(entry, value)}
         onLink={(entry, account) => { setRoleTarget(null); roleAction.clearError(); setLinkTarget({ entry, account }); }}
         onRole={(selection) => { if (!busy) { setLinkTarget(null); setRoleNotice(null); roleAction.clearError(); action.clearError(); setValidation(null); setNotice(null); setRoleTarget(selection); } }}
-        onWithdraw={(account) => { setLinkTarget(null); setRoleTarget(null); roleAction.clearError(); setNotice(null); lifecycle.clearFailure(); setWithdrawTarget(account); }}
+        onWithdraw={(account) => { setLinkTarget(null); setRoleTarget(null); roleAction.clearError(); setNotice(null); lifecycle.clearFailure(); setWithdrawTarget({ id: account.id, version: account.version }); }}
       />)}</ul> : <p className="mt-5 rounded-2xl bg-paper p-5 text-sm text-navy-soft">{section.empty}</p>}
     </section>)}
     {target && <LifecycleConfirmation target={target} self={target.id === member!.id} stale={lifecycleTargetChanged(target, currentTarget?.version, targetAllowed)} pending={lifecycle.pending} uncertain={lifecycle.uncertain} error={lifecycle.failure ? lifecycleErrorMessage(lifecycle.failure) : null} onConfirm={(reason) => void withdraw(reason)} onRetry={() => void withdraw("", true)} onCancel={() => { setWithdrawTarget(null); lifecycle.clearFailure(); }} />}

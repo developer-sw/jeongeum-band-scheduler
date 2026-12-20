@@ -97,7 +97,7 @@ class FakeRunner:
                 raise b.BackupError("BACKUP_COMMAND_FAILED")
             return b""
         statement = (data or b"").decode()
-        if "current_database()" in statement:
+        if "current_database()" in statement and b.FLYWAY_SQL not in statement:
             return f"{self.cfg['database']}|postgres\n0\nt\n".encode()
         if b.FLYWAY_SQL in statement:
             if self.failure == "manifest":

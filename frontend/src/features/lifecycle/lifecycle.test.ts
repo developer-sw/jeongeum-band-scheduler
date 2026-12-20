@@ -1,6 +1,6 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClient, QueryClientProvider, QueryObserver } from "@tanstack/react-query";
 import { describe, expect, it, vi } from "vitest";
 import MembersPage from "@/app/admin/members/page";
 import TeamPage from "@/app/teams/[id]/page";
@@ -43,13 +43,13 @@ function confirm(overrides: Partial<Parameters<typeof LifecycleConfirmation>[0]>
 describe("lifecycle API and explicit response recovery", () => {
   it("captures normalized reason and expected version for withdrawal and disband with CSRF/key", async () => {
     for (const kind of ["WITHDRAW", "DISBAND"] as const) {
-      const intent = lifecycleIntent({ ...target, kind }, "  운영 처리 \n ");
+      const intent = lifecycleIntent({ ...target, kind }, "  ADMIN_DECISION \n ");
       const response = { ...result, status: kind === "WITHDRAW" ? "WITHDRAWN" : "DISBANDED" };
       const fetchMock = csrfThen(response); vi.stubGlobal("fetch", fetchMock);
       expect(await submitLifecycleIntent(intent, "fixture-stable-key")).toEqual(response);
       const call = fetchMock.mock.calls[1];
       expect(call[0]).toBe(kind === "WITHDRAW" ? "/api/v1/users/2/withdraw" : "/api/v1/teams/2/disband");
-      expect(call[1].method).toBe("POST"); expect(JSON.parse(call[1].body)).toEqual({ expectedVersion: 4, reason: "운영 처리" });
+      expect(call[1].method).toBe("POST"); expect(JSON.parse(call[1].body)).toEqual({ expectedVersion: 4, reason: "ADMIN_DECISION" });
       expect(new Headers(call[1].headers).get("Idempotency-Key")).toBe("fixture-stable-key"); expect(new Headers(call[1].headers).get("X-CSRF-TOKEN")).toBe("fixture-csrf");
     }
   });
@@ -59,13 +59,13 @@ describe("lifecycle API and explicit response recovery", () => {
       writes++; if (writes === 1) throw new TypeError("lost after commit"); return Response.json({ data: result, meta });
     }); vi.stubGlobal("fetch", fetchMock);
     const state = new IdempotentRequestState<LifecycleIntent>(() => "fixture-original-key");
-    const input = lifecycleIntent(target, "처음 사유"); state.prepare(input); input.input.reason = "변경된 사유";
+    const input = lifecycleIntent(target, "MEMBER_REQUEST"); state.prepare(input); input.input.reason = "변경된 사유";
     const error = await submitLifecycleIntent(state.request!.intent, state.request!.key).catch((failure: unknown) => failure);
     expect(state.failed(error)).toBe(true); expect(writes).toBe(1);
-    expect(state.prepare(lifecycleIntent({ ...target, id: "99" }, "다른 대상"))).toBeUndefined();
+    expect(state.prepare(lifecycleIntent({ ...target, id: "99" }, "ADMIN_DECISION"))).toBeUndefined();
     expect(await submitLifecycleIntent(state.request!.intent, state.request!.key)).toEqual(result);
     const calls = fetchMock.mock.calls.filter(([path]) => path.endsWith("/withdraw")); expect(calls).toHaveLength(2);
-    expect(calls[0][1].body).toBe(calls[1][1].body); expect(JSON.parse(calls[1][1].body).reason).toBe("처음 사유");
+    expect(calls[0][1].body).toBe(calls[1][1].body); expect(JSON.parse(calls[1][1].body).reason).toBe("MEMBER_REQUEST");
     expect(new Headers(calls[1][1].headers).get("Idempotency-Key")).toBe("fixture-original-key");
     state.clear(); expect(state.request).toBeNull();
   });
@@ -108,9 +108,50 @@ describe("lifecycle API and explicit response recovery", () => {
   });
 });
 
+describe("closed directory identities", () => {
+  it.each([true, false])("masks withdrawn cards even when the second query is stale (%s)", (accountFirst) => {
+    const html = renderPage(createElement(MembersPage), admin, (client) => {
+      client.setQueryData(membersQuery(admin.id).queryKey, [{ ...account, loginId: "PRIV-A-login", displayName: "PRIV-A-name",
+        status: accountFirst ? "WITHDRAWN" : "ACTIVE", globalRole: "GLOBAL_ADMIN" }]);
+      client.setQueryData(rosterQuery(admin.id).queryKey, [{ id: "32", name: "PRIV-A-roster", userId: account.id,
+        loginId: "PRIV-A-roster-login", displayName: "PRIV-A-display", signupGlobalRole: "GLOBAL_ADMIN",
+        accountStatus: accountFirst ? "ACTIVE" : "WITHDRAWN", version: 0, leaderTeams: [] }]);
+    });
+    expect(html).toContain("탈퇴 회원");
+    for (const raw of ["PRIV-A-", "명단 이름 수정", "전체 관리자 해제", "계정 #2", "명단 번호 #32"]) expect(html).not.toContain(raw);
+  });
+  it("requests only one replacement and never restores an old member name after a failed fetch", async () => {
+    const client = new QueryClient();
+    const queryKey = membersQuery(admin.id).queryKey;
+    client.setQueryData(queryKey, [{ ...account, displayName: "PRIV-A-name" }]);
+    const reload = vi.fn().mockRejectedValue(new Error("Synthetic unavailability"));
+    const observer = new QueryObserver(client, { queryKey, queryFn: reload, retry: false, staleTime: Infinity });
+    const unsubscribe = observer.subscribe(() => {});
+    try {
+      await refreshLifecycle(client);
+      expect(reload).toHaveBeenCalledOnce();
+      expect(client.getQueryData(queryKey)).toBeUndefined();
+      expect(observer.getCurrentResult().data).toBeUndefined();
+    } finally { unsubscribe(); client.clear(); }
+  });
+  it("drops inactive administrator snapshots before refreshing after closure", async () => {
+    const client = new QueryClient();
+    const keys = [membersQuery(admin.id).queryKey, rosterQuery(admin.id).queryKey, ["admin", "invitations", admin.id]];
+    for (const key of keys) client.setQueryData(key, ["PRIV-A-name"]);
+    await refreshLifecycle(client);
+    for (const key of keys) expect(client.getQueryData(key)).toBeUndefined();
+    client.clear();
+  });
+});
+
 describe("cleanup confirmation, state and administrator boundaries", () => {
-  it("allows bounded optional reason and snapshots the chosen version without sensitive defaults", () => {
-    expect(lifecycleReasonError("가".repeat(500))).toBeNull(); expect(lifecycleReasonError("가".repeat(501))).toContain("500");
+  it("allows only optional reason codes and snapshots the chosen version without sensitive defaults", () => {
+    expect(lifecycleReasonError("MEMBER_REQUEST")).toBeNull();
+    expect(lifecycleReasonError("MEMBER_REQUEST", "DISBAND")).not.toBeNull();
+    expect(lifecycleReasonError("PRIV-DETAIL-text")).not.toBeNull();
+    expect(() => lifecycleIntent(target, "PRIV-DETAIL-text")).toThrow();
+    expect(confirm()).toContain("MEMBER_REQUEST"); expect(confirm()).not.toContain("<textarea");
+    expect(confirm()).toContain("다른 사람이 바로");
     expect(lifecycleIntent(target, "  ")).toEqual({ kind: "WITHDRAW", id: "2", input: { expectedVersion: 4 } });
     expect(lifecycleTargetChanged(target, 4)).toBe(false); expect(lifecycleTargetChanged(target, 5)).toBe(true); expect(lifecycleTargetChanged(target, undefined)).toBe(true); expect(lifecycleTargetChanged(target, 4, false)).toBe(true);
   });
@@ -119,10 +160,17 @@ describe("cleanup confirmation, state and administrator boundaries", () => {
     expect(html).toContain('role="dialog"'); expect(html).toContain('aria-modal="true"'); expect(html).toContain("존속 팀의 예약은 유지"); expect(html).toContain("모든 기기의 Push와 로그인 세션"); expect(html).toContain("후임은 전체 관리자가 직접"); expect(html).toContain("완료된 이용 이력은 보존"); expect(html).toContain("모든 기기에서 로그아웃");
     expect(html.match(/<button[^>]*type="submit"[^>]*>/)?.[0]).toContain("disabled"); expect(html).toContain("예약·권한·알림에 미치는 영향을 확인했어요");
   });
+  it("explains immediate cleanup for all withdrawal reasons independently of automatic invitation disposal", () => {
+    const html = confirm();
+    for (const text of ["선택 안 함", "회원 본인 요청 확인", "관리자 결정에 따른 강제 탈퇴",
+      "사유 선택과 관계없이 확정 즉시", "초대 자동 정리가 꺼져 있어도", "이 회원이 받은 것으로 확인된 초대",
+      "재가입하려면 새 명단과 초대", "탈퇴한 계정은 복구할 수 없어요"]) expect(html).toContain(text);
+    expect(confirm({ target: { ...target, kind: "DISBAND" } })).not.toContain("초대 자동 정리");
+  });
   it("explains disband scope and blocks stale confirmation while preserving uncertain recheck", () => {
     const html = confirm({ target: { ...target, kind: "DISBAND" }, stale: true });
-    expect(html).toContain("반복 고정 배정을 종료"); expect(html).toContain("다른 팀과 개인 예약은 유지"); expect(html).toContain("대상 상태가 변경됐거나"); expect(html.match(/<textarea[^>]*>/)?.[0]).toContain("disabled");
-    const lost = confirm({ stale: true, uncertain: true }); expect(lost).not.toContain("대상 상태가 변경됐거나"); expect(lost).toContain("같은 요청 결과 다시 확인"); expect(lost).not.toContain("돌아가기</button>"); expect(lost.match(/<textarea[^>]*>/)?.[0]).toContain("disabled");
+    expect(html).toContain("반복 고정 배정을 종료"); expect(html).toContain("다른 팀과 개인 예약은 유지"); expect(html).toContain("대상 상태가 변경됐거나"); expect(html.match(/<select[^>]*>/)?.[0]).toContain("disabled");
+    const lost = confirm({ stale: true, uncertain: true }); expect(lost).not.toContain("대상 상태가 변경됐거나"); expect(lost).toContain("같은 요청 결과 다시 확인"); expect(lost).not.toContain("돌아가기</button>"); expect(lost.match(/<select[^>]*>/)?.[0]).toContain("disabled");
   });
   it("shows a safe explicit recheck and does not echo untrusted diagnostic messages", () => {
     const html = renderToStaticMarkup(createElement(UncertainLifecycle, { pending: false, onRetry: vi.fn() }));
@@ -169,7 +217,7 @@ describe("cleanup confirmation, state and administrator boundaries", () => {
     expect(directoryScope(before)).not.toBe(directoryScope(after));
     expect(teamLifecycleIdentity(before, team.team.id)).toBe(teamLifecycleIdentity(after, team.team.id));
     const state = new IdempotentRequestState<LifecycleIntent>(() => "fixture-disband-original-key");
-    const captured = lifecycleIntent({ kind: "DISBAND", id: team.team.id, name: team.team.name, version: team.team.version }, "처음 해체 사유");
+    const captured = lifecycleIntent({ kind: "DISBAND", id: team.team.id, name: team.team.name, version: team.team.version }, "ADMIN_DECISION");
     state.prepare(captured); state.failed(new ApiError(502, "REQUEST_FAILED", "lost committed response"));
     expect(adminTeamPlaceholder(team, oldKey, after, team.team.id)).toBe(team);
     const client = new QueryClient(); client.setQueryData(oldKey, team); await pruneDirectoryCache(client, after);
@@ -180,7 +228,7 @@ describe("cleanup confirmation, state and administrator boundaries", () => {
     const committed = { ...result, targetId: team.team.id, status: "DISBANDED", version: 4 };
     const fetchMock = csrfThen(committed); vi.stubGlobal("fetch", fetchMock); expect(fetchMock).not.toHaveBeenCalled();
     expect(await submitLifecycleIntent(state.request!.intent, state.request!.key)).toEqual(committed);
-    expect(JSON.parse(fetchMock.mock.calls[1][1].body)).toEqual({ expectedVersion: 3, reason: "처음 해체 사유" });
+    expect(JSON.parse(fetchMock.mock.calls[1][1].body)).toEqual({ expectedVersion: 3, reason: "ADMIN_DECISION" });
     expect(new Headers(fetchMock.mock.calls[1][1].headers).get("Idempotency-Key")).toBe("fixture-disband-original-key"); client.clear();
   });
   it("rejects placeholder data and action identity reuse across accounts, roles and targets", () => {

@@ -243,11 +243,10 @@ public class ReservationService {
     public Result cancel(long actorId, long id, String key, ReservationRequests.Cancel input) {
         String digest = ReservationInputs.keyDigest(key);
         long version = DirectoryInputs.version(input.expectedVersion());
-        String reason = DirectoryInputs.text(input.reason(), 500, false);
+        if (DirectoryInputs.text(input.reason(), 500, false) != null) { throw ApiException.invalidInput(); }
         String route = "/api/v1/reservations/" + id + "/cancel";
-        // Length-prefixed reason prevents delimiter ambiguity without storing the request body.
-        String fingerprint = ReservationInputs.digest("POST|" + route + "|" + version + "|"
-                + (reason == null ? "null" : reason.length() + ":" + reason));
+        // Preserve the existing no-reason fingerprint without retaining free text.
+        String fingerprint = ReservationInputs.digest("POST|" + route + "|" + version + "|null");
         guard.lock();
         ReservationViews.Context context = views.context(actorId);
         var replay = reservations.idempotency(actorId, digest).orElse(null);
@@ -274,13 +273,13 @@ public class ReservationService {
         Long operationId = null;
         if ("CONFIRMED".equals(reservation.status())) {
             if (!now.isBefore(reservation.endsAt())) { throw finished(); }
-            operationId = reservations.operation("CANCEL", actorId, now, reason);
+            operationId = reservations.operation("CANCEL", actorId, now, null);
             List<Long> pendingExchanges = exchangeNotifications.pendingForReservations(List.of(id));
             int consumed = reservations.reservedQuota(id);
             if (now.isBefore(reservation.startsAt()) && consumed > 0) {
                 reservations.quota(reservation, operationId, -consumed, "RELEASE", now);
             }
-            reservations.cancel(id, actorId, operationId, now, reason);
+            reservations.cancel(id, actorId, operationId, now, "예약 취소");
             reservations.cancelOccurrence(id, now);
             notifications.reservationCancelled(reservations.find(id).orElseThrow(), operationId, now);
             exchangeNotifications.invalidated(pendingExchanges, now);

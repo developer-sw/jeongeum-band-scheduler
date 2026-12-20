@@ -54,7 +54,8 @@ public final class PushWorkerTestApplication {
         PushSender runtimeNoNetworkSender(JdbcTemplate jdbc) {
             return new PushSender() {
                 @Override public boolean enabled() { return true; }
-                @Override public Result send(kr.jeongeum.scheduler.push.domain.PushDelivery delivery) {
+                @Override public Result send(kr.jeongeum.scheduler.push.domain.PushDelivery delivery, java.util.function.BooleanSupplier stillAuthorized) {
+                    if (!stillAuthorized.getAsBoolean()) { return Result.canceled(); }
                     // No subscription endpoint, keys, cookie, body, or credential is recorded.
                     jdbc.update("INSERT INTO runtime_worker_calls(job_id,notification_id,pid) VALUES (?,?,?)",
                             delivery.jobId(), delivery.notificationId(), ProcessHandle.current().pid());

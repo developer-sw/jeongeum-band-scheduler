@@ -88,7 +88,7 @@ public class TeamService {
     public TeamDetailResponse assignLeader(long actorId, long id, Long rosterId) {
         guard.lock(); Member actor = access.administratorForMutation(actorId);
         lockActiveTeam(id);
-        if (rosterId != null && !teams.membershipExists(id, rosterId)) { throw ApiException.invalidInput(); }
+        if (rosterId != null && !teams.eligibleForLeadership(id, rosterId)) { throw ApiException.invalidInput(); }
         teams.assignLeader(id, rosterId, clock.instant());
         teams.touch(id, clock.instant());
         exchanges.refreshPendingUnderGuard();

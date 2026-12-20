@@ -540,7 +540,7 @@ class DirectoryIntegrationTest {
                     Map.of("userId", Long.toString(existing.id()), "version", version(person))).statusCode());
             JsonNode assigned = team("합성 비활성 조 " + status, "ADDITIONAL");
             add(assigned, person); assertEquals(200, leader(assigned, person).statusCode());
-            jdbc.update("UPDATE users SET status=? WHERE id=?", status, existing.id());
+            AccountStatusFixture.close(jdbc, existing.id(), status);
             JsonNode entry = find(administrator.get("/api/v1/roster"), person.get("id").asString());
             assertEquals(status, entry.get("accountStatus").asString());
             assertLeaderTeams(entry);
@@ -940,6 +940,31 @@ class DirectoryIntegrationTest {
         assertEquals(201, register(client, issue(person, null), login, "합성 가입 계정").statusCode());
         assertEquals(200, client.login(login, password).statusCode());
         return client;
+    }
+
+    @Test
+    void withdrawnLegacyMemberWithAnActiveMembershipCannotBeNamedOrPromoted() throws Exception {
+        JsonNode former = roster("PRIV-A-older-roster");
+        JsonNode other = roster("합성 현 팀장");
+        JsonNode group = team("합성 이력 예외 검토", "REGULAR");
+        add(group, former);
+        add(group, other);
+        assertEquals(200, leader(group, other).statusCode());
+        long user = id(success(register(new Client(), issue(former, null), uniqueLogin(), "합성 이전 회원"), 201));
+        // Intentionally inconsistent historical membership. Do not run any cleanup on that row.
+        AccountStatusFixture.close(jdbc, user, "WITHDRAWN");
+        assertError(leader(group, former), 400, "INVALID_INPUT");
+        HttpResponse<String> view = administrator.get(teamPath(group));
+        assertEquals(200, view.statusCode());
+        assertFalse(view.body().contains("PRIV-A-older-roster"));
+        JsonNode listed = data(view).get("members").get(0);
+        assertTrue(listed.path("withdrawn").asBoolean());
+        assertEquals("탈퇴 회원", listed.get("name").asString());
+        assertTrue(listed.get("userId").isNull());
+        assertEquals("MEMBER", listed.get("role").asString());
+        assertEquals("LEADER", jdbc.queryForObject("SELECT role FROM team_memberships WHERE roster_entry_id=?", String.class, id(other)));
+        assertEquals("MEMBER", jdbc.queryForObject("SELECT role FROM team_memberships WHERE roster_entry_id=?", String.class, id(former)));
+        assertTrue(jdbc.queryForObject("SELECT name IS NOT NULL FROM roster_entries WHERE id=?", Boolean.class, id(former)));
     }
 
     private JsonNode roster(String name) throws Exception {

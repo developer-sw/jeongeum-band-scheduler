@@ -44,7 +44,7 @@ import tools.jackson.databind.ObjectMapper;
 @Testcontainers
 @ActiveProfiles("local")
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
-        "jeongeum.recurring.worker.enabled=false", "jeongeum.exchange.worker.enabled=false",
+        "jeongeum.privacy.enabled=true", "jeongeum.recurring.worker.enabled=false", "jeongeum.exchange.worker.enabled=false",
         "jeongeum.reminder.worker.enabled=false", "jeongeum.push.worker.enabled=false", "jeongeum.push.enabled=false"})
 @Timeout(120)
 class RosterSignupRoleIntegrationTest {

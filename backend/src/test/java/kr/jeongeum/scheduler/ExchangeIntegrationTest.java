@@ -333,7 +333,7 @@ class ExchangeIntegrationTest {
         long group = team("REGULAR"); join(group, creator, false); join(group, leader, true);
         JsonNode own = teamReservation(creator, TODAY, "B01", group), right = personal(target, TODAY, "B07", "DRUMS");
         JsonNode request = request(leader.client(), List.of(own), List.of(right));
-        jdbc.update("UPDATE users SET status='WITHDRAWN',version=version+1 WHERE id=?", creator.member().id());
+        AccountStatusFixture.close(jdbc, creator.member().id(), "WITHDRAWN");
         exchanges.refreshPending(); assertEquals("PENDING", state(request));
         approve(administrator.client(), request);
         assertEquals(creator.member().id(), successor(own).get("creatorUserId").asLong());

@@ -117,7 +117,7 @@ describe("Member directory sections preserve explicit identity and current roles
     expect(groups.leaders).toEqual([]); expect(groups.members).toHaveLength(1);
   });
 
-  it.each(["INACTIVE", "WITHDRAWN"])("groups %s administrators by their stored global role and preserves their status", (status) => {
+  it.each(["INACTIVE"])("groups %s administrators by their stored global role and preserves their status", (status) => {
     const groups = groupMembers([linked("31", "21", { accountStatus: status, leaderTeams: [team] })], [account("21", { globalRole: "GLOBAL_ADMIN", status, rosterEntryId: "31" })]);
     expect(groups.admins).toHaveLength(1); expect(groups.admins[0].account?.status).toBe(status);
     expect(groups.admins[0].leaderTeams).toEqual([]); expect(groups.leaders).toEqual([]);
@@ -153,7 +153,7 @@ describe("Member directory sections preserve explicit identity and current roles
     const changed = { ...original, globalRole: "MEMBER" as const, status: "WITHDRAWN", version: 2 };
     const groups = groupMembers([], [original, account("22"), changed, original]);
     expect(groups.admins).toEqual([]); expect(groups.members.map((person) => person.key)).toEqual(["user:21", "user:22"]);
-    expect(groups.members[0].account).toBe(changed);
+    expect(groups.members[0].account).toMatchObject({ status: "WITHDRAWN", displayName: "탈퇴 회원", loginId: null });
   });
 
   it("keeps the first snapshot for contradictory duplicate versions instead of combining roles", () => {
