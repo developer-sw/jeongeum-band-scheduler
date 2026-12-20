@@ -24,7 +24,7 @@ const LABELS = ["org.opencontainers.image.source", "org.opencontainers.image.rev
 const REQUIRED_QA_CHECKS = [
   "random_synthetic_secrets_generated_privately", "resolved_configuration_cannot_mount_or_connect_development_data",
   "backend_nonroot", "frontend_nonroot", "caddy_nonroot", "database_and_application_ports_private",
-  "all_four_workers_and_external_push_disabled", "qa_https_http_bind_only_loopback", "flyway_v1_through_v13_success",
+  "all_four_workers_and_external_push_disabled", "qa_https_http_bind_only_loopback", "flyway_v1_through_v14_success",
   "canonical_22_time_blocks_preserve_existing_codes",
   "application_database_role_not_cluster_administrator", "https_certificate_trusted_and_database_up",
   "api_health_no_store_and_security_headers", "http_redirects_to_https", "production_frontend_login_page",
