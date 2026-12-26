@@ -37,6 +37,7 @@ import org.springframework.security.web.csrf.DefaultCsrfToken;
 import org.springframework.session.jdbc.JdbcIndexedSessionRepository;
 import org.springframework.session.Session;
 import org.springframework.session.SessionRepository;
+import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
@@ -51,6 +52,7 @@ import tools.jackson.databind.ObjectMapper;
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
         properties = {"jeongeum.recurring.worker.enabled=false", "jeongeum.push.worker.enabled=false",
                 "jeongeum.reminder.worker.enabled=false"})
+@DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 @Timeout(90)
 class CsrfConcurrencyIntegrationTest {
     private static final String ATTRIBUTE = JdbcSessionCsrfTokenRepository.ATTRIBUTE_NAME;

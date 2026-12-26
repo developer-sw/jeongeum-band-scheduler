@@ -41,6 +41,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.session.jdbc.JdbcIndexedSessionRepository;
+import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
@@ -56,6 +57,7 @@ import tools.jackson.databind.ObjectMapper;
         properties = {"jeongeum.privacy.enabled=true", "jeongeum.recurring.worker.enabled=false",
                 "jeongeum.exchange.worker.enabled=false", "jeongeum.reminder.worker.enabled=false",
                 "jeongeum.push.worker.enabled=false", "jeongeum.push.enabled=false"})
+@DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 @Timeout(90)
 class PersistentLoginIntegrationTest {
     private static final int PERSISTENT_SECONDS = 90 * 24 * 60 * 60;
