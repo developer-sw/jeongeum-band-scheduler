@@ -135,11 +135,54 @@ async function closeNotifications() {
   const notifications = await self.registration.getNotifications();
   for (const notification of notifications) if (notification.tag?.startsWith("jeongeum:")) notification.close();
 }
+// Verification never borrows a business binding, persists receipts, or broadcasts to tabs.
+let verification = null;
+function closeVerification() {
+  if (!verification) return;
+  clearTimeout(verification.timer);
+  verification.port.close();
+  verification = null;
+}
+function settingsClient(client) {
+  if (!client?.id || client.type !== "window" || client.visibilityState !== "visible") return false;
+  const url = new URL(client.url);
+  return url.origin === self.location.origin && url.pathname === "/notifications/settings";
+}
+function armVerification(event, port) {
+  const flow = event.data.flow;
+  if (!settingsClient(event.source) || typeof flow !== "string" ||
+      !/^[a-f0-9-]{36}$/.test(flow) || (verification && Date.now() < verification.end)) {
+    port.postMessage({ armed: false });
+    port.close();
+    return;
+  }
+  closeVerification();
+  verification = { client: event.source.id, flow, port, end: Date.now() + 120000, timer: setTimeout(closeVerification, 120000) };
+  port.onmessage = () => { if (verification?.port === port) closeVerification(); };
+  port.postMessage({ armed: true });
+}
+async function verificationPush(packet) {
+  const pending = verification;
+  await self.registration.showNotification("알림 연결 확인", {
+    body: "직접 요청했다면 열어 둔 알림 설정에서 확인하세요. 요청하지 않았다면 무시하세요.",
+    tag: "jeongeum:verify", data: { kind: "PROOF_ONLY" },
+  });
+  if (!pending || pending !== verification || pending.flow !== packet.flow ||
+      typeof packet.receipt !== "string" || !/^[A-Za-z0-9_-]{43}$/.test(packet.receipt)) return;
+  const client = await self.clients.get(pending.client);
+  if (pending !== verification) return;
+  try {
+    if (Date.now() < pending.end && settingsClient(client) && client.id === pending.client) {
+      pending.port.postMessage({ receipt: packet.receipt });
+    }
+  } finally { closeVerification(); }
+}
 self.addEventListener("install", (event) => event.waitUntil(self.skipWaiting()));
 self.addEventListener("activate", (event) => event.waitUntil(self.clients.claim()));
 self.addEventListener("message", (event) => {
   const reply = event.ports?.[0];
   if (!reply || !event.source?.url || new URL(event.source.url).origin !== self.location.origin) return;
+  if (event.data?.type === "ARM_PROOF") return armVerification(event, reply);
   // Taking a click must not wait behind a suspended native navigation operation.
   if (["READ_PUSH_BINDING", "CLAIM_PUSH_CLICK", "READ_PUSH_DIAGNOSTICS"].includes(event.data?.type)) {
     event.waitUntil((async () => {
@@ -171,6 +214,7 @@ self.addEventListener("message", (event) => {
 self.addEventListener("push", (event) => event.waitUntil(serial(async () => {
   let payload = null;
   try { payload = event.data?.json() ?? null; } catch { /* Empty/malformed push still has a visible, private fallback. */ }
+  if (payload?.type === "VERIFY_PUSH_V1") return verificationPush(payload);
   let binding = null;
   try { binding = await readBinding(); } catch { /* Never show personal content without a verified binding. */ }
   const bound = sameBinding(binding, payload);
@@ -185,6 +229,7 @@ self.addEventListener("push", (event) => event.waitUntil(serial(async () => {
 })));
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
+  if (event.notification.data?.kind === "PROOF_ONLY") return;
   event.waitUntil((async () => {
     let intent;
     try {

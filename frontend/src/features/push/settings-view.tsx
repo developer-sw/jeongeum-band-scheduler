@@ -6,6 +6,8 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { FormError, inputClass, primaryButton, secondaryButton } from "@/components/auth-ui";
 import { panelClass } from "@/components/directory-ui";
 import { disablePushDevice, enableCurrentDevice, pushCapability, readPushClickDiagnostics, subscribeCapability } from "./browser";
+import { offerConfirmation, type ConfirmationOffer } from "./confirmation";
+import { ConfirmationPanel } from "./confirmation-panel";
 import { pushErrorMessage } from "./errors";
 import { pushDevicesQuery, pushPublicKeyQuery, refreshPush } from "./queries";
 import type { PushCapability, PushClickDiagnostics } from "./browser";
@@ -51,15 +53,22 @@ export function PushSettings({ scope }: { scope: string }) {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<unknown>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [offer, setOffer] = useState<ConfirmationOffer | null>(null);
   const controller = useRef<AbortController | null>(null);
   useEffect(() => () => controller.current?.abort(), []);
   const current = devices.data?.subscriptions.find((device) => device.active && device.currentDevice);
-  const busy = pending || devices.isFetching || configuration.isFetching;
+  const canConfirm = configuration.data?.enabled && configuration.data.confirmationEnabled === true &&
+    !configuration.error && !devices.error && capability === "AVAILABLE";
+  const busy = pending || devices.isFetching || configuration.isFetching || Boolean(canConfirm && offer);
   async function enable() {
     if (controller.current || !configuration.data?.enabled || !configuration.data.publicKey) return;
     const abort = new AbortController(); controller.current = abort; setPending(true); setError(null); setNotice(null);
     try {
-      await enableCurrentDevice(configuration.data.publicKey, name, abort.signal);
+      setOffer(null);
+      await enableCurrentDevice(configuration.data.publicKey, name, abort.signal, canConfirm ? async (registration, input) => {
+        const ready = await offerConfirmation(registration, input, abort.signal);
+        if (!abort.signal.aborted) setOffer(() => ready);
+      } : undefined);
       if (abort.signal.aborted) return;
       setNotice("이 기기의 알림 연결을 확인했어요. 실제 도착은 브라우저·휴대폰 설정과 네트워크 상태에 따라 달라질 수 있어요.");
       await refreshPush(client);
@@ -82,9 +91,16 @@ export function PushSettings({ scope }: { scope: string }) {
       {configuration.isPending && <p role="status" className="mt-4 text-sm text-navy-soft">서버의 알림 설정을 확인하고 있어요.</p>}
       {configuration.error && <div className="mt-4"><FormError message={pushErrorMessage(configuration.error)} /></div>}
       {configuration.data && !configuration.error && !configuration.data.enabled && <p role="status" className="mt-4 rounded-xl bg-paper p-4 text-sm leading-7">현재 서버의 Push 발송은 꺼져 있어요. 내 알림함은 계속 이용할 수 있어요. 서버 설정이 준비되면 여기서 알림을 켤 수 있어요.</p>}
-      <label htmlFor="push-device-name" className="mt-5 block text-sm font-semibold">알아보기 쉬운 기기 이름</label><input id="push-device-name" className={`${inputClass} mt-2 max-w-md`} value={name} maxLength={80} autoComplete="off" placeholder="예: 내 휴대폰" disabled={pending} onChange={(event) => setName(event.target.value)} />
+      <label htmlFor="push-device-name" className="mt-5 block text-sm font-semibold">알아보기 쉬운 기기 이름</label><input id="push-device-name" className={`${inputClass} mt-2 max-w-md`} value={name} maxLength={80} autoComplete="off" placeholder="예: 내 휴대폰" disabled={busy} onChange={(event) => setName(event.target.value)} />
       <div className="mt-4 flex flex-wrap gap-3"><button type="button" className={primaryButton} disabled={busy || capability !== "AVAILABLE" || !configuration.data?.enabled || Boolean(configuration.error) || Boolean(devices.error)} onClick={() => void enable()}>{pending ? "설정 확인 중…" : current ? "이 기기 다시 연결" : "이 기기 알림 켜기"}</button><button type="button" className={secondaryButton} disabled={busy} onClick={() => void refreshPush(client)}>설정·기기 새로 확인</button></div>
-      <div className="mt-4"><FormError message={error ? pushErrorMessage(error) : null} /></div>{notice && <p role="status" className="mt-4 rounded-xl bg-paper p-4 text-sm leading-7">{notice}</p>}
+      <div className="mt-4"><FormError message={error && !(offer && canConfirm) ? pushErrorMessage(error) : null} /></div>
+      {offer && canConfirm && <ConfirmationPanel offer={offer} onFinish={(message) => {
+        setOffer(null);
+        setError(null);
+        setNotice(message);
+        void refreshPush(client);
+      }} />}
+      {notice && <p role="status" className="mt-4 rounded-xl bg-paper p-4 text-sm leading-7">{notice}</p>}
       <p className="mt-4 text-sm leading-7 text-navy-soft">로그아웃하면 이 기기의 알림만 중단돼요. 다른 기기는 그대로 유지돼요. 다시 로그인한 뒤 알림 켜기를 눌러 연결해 주세요.</p>
       <PushClickDiagnostic />
     </section>

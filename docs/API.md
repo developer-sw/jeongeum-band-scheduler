@@ -358,7 +358,22 @@ preview는 자원 확보가 아니다. 실제 적용 시 잠금과 충돌 검사
 
 위 Push 경로는 2026-10-14 요청된 V10 구현 범위다. 실제 계약·실행 결과·아직 확인하지 않은 단말 수신은 [WEB_PUSH_REMINDERS](WEB_PUSH_REMINDERS.md)에 기록한다. V9 사이트 내 알림함의 기존 실행 기록은 [NOTICES_NOTIFICATIONS](NOTICES_NOTIFICATIONS.md)를 따른다.
 
-Push 공개 키는 `{enabled:boolean,publicKey:string|null}`, 본인 구독 목록은 `{subscriptions:[...]}`다. 구독 항목은 `{id,deviceName,active,currentDevice,bindingVersion,createdAt,updatedAt}`이며 ID·bindingVersion은 문자열이다. endpoint·p256dh·auth·세션 식별자는 응답에 포함하지 않는다. 등록은 `{endpoint,keys:{p256dh,auth},deviceName}`를 받아 항목을 반환하고 해제는 멱등 204다. 서버가 사용자·현재 세션을 정하며 다른 계정 재연결은 binding version 변경과 이전 발송 작업 종료를 함께 수행한다. 2026-10-14 사용자 확정에 따라 로그아웃은 해당 세션 기기만 중단한다.
+Push 공개 키는 `{enabled:boolean,publicKey:string|null,confirmationEnabled:boolean}`, 본인 구독 목록은 `{subscriptions:[...]}`다. 구독 항목은 `{id,deviceName,active,currentDevice,bindingVersion,createdAt,updatedAt}`이며 ID·bindingVersion은 문자열이다. endpoint·p256dh·auth·세션 식별자는 응답에 포함하지 않는다. 등록은 `{endpoint,keys:{p256dh,auth},deviceName}`를 받아 항목을 반환하고 해제는 멱등 204다. 서버가 사용자·현재 세션을 정한다. 새 확인 기능이 꺼진 경우 기존의 키 일치 이전은 binding version 변경과 이전 발송 작업 종료를 함께 수행한다. 기능을 켜면 발신기가 일시적으로 준비되지 않아도 타인 소유의 활성·비활성 주소를 이전하지 않는다. 2026-10-14 사용자 확정에 따라 로그아웃은 해당 세션 기기만 중단한다.
+
+**V14 후보의 기기 연결 확인**은 인증된 활성 회원만 사용할 수 있다. 새 주소는 폐기 이력이 없을 때 종전처럼 201, 이력이 있으면 409 PUSH_PROOF_REQUIRED다. 귀속이 남은 탈퇴자의 주소도 같은 409다. 오류만 보고 확인 알림을 보내지 않는다. 서버의 확인 설정과 발신기가 모두 준비된 경우에만 confirmationEnabled가 참이다.
+
+아래는 `/api/v1/push-subscriptions/proof/` 하위 POST다. CSRF와 현재 세션을 확인하며 응답은 no-store다. flow는 화면이 시도별로 만든 무작위 UUID이고 device는 기존 등록 본문이다. 클라이언트가 소유자를 지정할 수 없다.
+
+| 경로 | 입력 | 성공 조건과 결과 |
+| --- | --- | --- |
+| eligible | flow, device | 200 AVAILABLE. 폐기 이력으로 보류된 미등록 주소만 허용한다. 저장이나 발송은 없다. |
+| start | flow, device, accept=true | 사용자가 요청한 확인 1건을 발송한다. 202 WAITING은 제공자가 접수한 상태다. |
+| received | flow, device, receipt | 동일 화면이 전용 채널로 받은 일회성 값을 제출한다. 200으로 예정 subscriptionId와 bindingVersion 문자열을 받는다. 아직 활성 연결은 없다. |
+| confirm | flow, device, planned, accept=true | 명시적으로 확정하고 브라우저에 저장한 예정 ID를 planned로 보낸다. 서버가 현재 자격·수신·구독을 다시 검사한 뒤 한 번만 201과 새 구독을 반환한다. |
+| cancel | flow | 200 CLOSED. 본인 세션의 진행 중인 건만 닫는다. |
+| recover | flow, device, planned | 확정 결과가 불명확할 때 현재 본인 세션·주소·키·ID가 모두 맞는 활성 연결의 ID와 세대만 200으로 돌려준다. 추가하거나 이전하지 않는다. |
+
+요청부터 확정까지 총 120초다. 보류는 409 PUSH_PROOF_REQUIRED, 재요청 제한은 429 PROOF_WAIT, 전송 실패는 503 PROOF_UNAVAILABLE다. 확인값은 보호된 received 요청 본문에서만 제출한다. 값이나 주소를 화면·URL·응답·오류·로그에 넣지 않는다. [알림 설정과 제한](WEB_PUSH_REMINDERS.md)을 따른다.
 
 구독 본문은 브라우저 PushSubscription의 endpoint와 keys를 받는다. 사용자 ID는 서버가 정하고 HTTPS 발송 대상·길이·키 형태를 검증한다. 임의 내부 URL로 서버가 발송하지 않도록 한다.
 

@@ -41,6 +41,19 @@ public class PushSubscriptionRepository {
         return jdbc.query("INSERT INTO push_subscriptions(user_id,endpoint,p256dh,auth,device_name,session_digest,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?) RETURNING *",
                 ITEM,owner,input.endpoint(),input.p256dh(),input.auth(),input.deviceName(),sessionDigest,Timestamp.from(now),Timestamp.from(now)).getFirst();
     }
+    /** Reserve the ID only. Abandoned attempts leave gaps and cannot receive business notifications. */
+    public long reserveSubscriptionId() {
+        return jdbc.queryForObject("SELECT nextval(pg_get_serial_sequence('push_subscriptions','id'))", Long.class);
+    }
+
+    public Subscription insertConfirmed(long id, long owner, String digest, PushInputs.Validated input, Instant now) {
+        return jdbc.query("""
+                INSERT INTO push_subscriptions(id,user_id,endpoint,p256dh,auth,device_name,session_digest,created_at,updated_at)
+                VALUES (?,?,?,?,?,?,?,?,?) RETURNING *
+                """, ITEM, id, owner, input.endpoint(), input.p256dh(), input.auth(), input.deviceName(),
+                digest, Timestamp.from(now), Timestamp.from(now)).getFirst();
+    }
+
     public Subscription update(Subscription old,long owner,String sessionDigest,PushInputs.Validated input,Instant now,boolean rebind) {
         return jdbc.query("UPDATE push_subscriptions SET user_id=?,p256dh=?,auth=?,device_name=?,session_digest=?,active=true,deactivated_at=NULL,binding_version=binding_version+?,updated_at=? WHERE id=? RETURNING *",
                 ITEM,owner,input.p256dh(),input.auth(),input.deviceName(),sessionDigest,rebind?1:0,Timestamp.from(now),old.id()).getFirst();

@@ -63,6 +63,27 @@ class VapidPushSenderTest {
         assertEquals("합성 본문",payload.get("body").asString()); assertEquals("jeongeum-notification:22",payload.get("tag").asString()); assertEquals("/notifications",payload.get("targetPath").asString());
         assertFalse(payload.has("endpoint")); assertFalse(payload.has("auth")); assertFalse(payload.has("userId"));
     }
+    @Test void confirmationContainsOnlyEphemeralFieldsAndExpiresWithoutAnExternalSend() throws Exception {
+        KeyPair browser = pair();
+        var sender = new VapidPushSender(settings(pair()), json, Clock.fixed(NOW, ZoneOffset.UTC));
+        var device = PushInputs.validate(new PushRequests.Register("https://web.push.apple.com/synthetic",
+                new PushRequests.Keys(publicKey(browser), encode(AUTH)), "합성 기기"));
+        byte[] ephemeral = new byte[32];
+        new java.security.SecureRandom().nextBytes(ephemeral);
+        var notice = new PushConfirmationSender.Notice("VERIFY_PUSH_V1", UUID.randomUUID(), encode(ephemeral));
+        var request = sender.encryptedConfirmation(device, notice, NOW.plusSeconds(120));
+        assertEquals("aes128gcm", request.getHeaders().get("Content-Encoding"));
+        assertEquals("30", request.getHeaders().get("TTL"));
+        assertFalse(new String(request.getBody(), StandardCharsets.UTF_8).contains(notice.receipt()));
+        var payload = json.readTree(decrypt(request.getBody(), browser));
+        assertEquals(java.util.Set.of("type", "flow", "receipt"), java.util.Set.copyOf(payload.propertyNames()));
+        assertEquals("VERIFY_PUSH_V1", payload.get("type").asString());
+        assertTrue(notice.flow().toString().equals(payload.get("flow").asString()));
+        assertTrue(notice.receipt().equals(payload.get("receipt").asString()));
+        assertFalse(notice.toString().contains(notice.receipt()));
+        assertEquals("9", sender.encryptedConfirmation(device, notice, NOW.plusSeconds(9)).getHeaders().get("TTL"));
+        assertThrows(IllegalStateException.class, () -> sender.encryptedConfirmation(device, notice, NOW));
+    }
     @Test void payloadBudgetTruncatesUnicodeWithoutBrokenSurrogatesAndTtlUsesInjectedClock() throws Exception {
         KeyPair browser=pair(); var sender=new VapidPushSender(settings(pair()),json,Clock.fixed(NOW,ZoneOffset.UTC));
         var request=sender.encryptedRequest(delivery(browser,"START_REMINDER",NOW.plusSeconds(10),"😀".repeat(2000)));

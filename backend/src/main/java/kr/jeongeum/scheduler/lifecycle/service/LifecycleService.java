@@ -20,6 +20,7 @@ import kr.jeongeum.scheduler.lifecycle.repository.LifecycleRepository;
 import kr.jeongeum.scheduler.member.repository.MemberRepository;
 import kr.jeongeum.scheduler.notification.service.NotificationPublisher;
 import kr.jeongeum.scheduler.push.repository.PushSubscriptionRepository;
+import kr.jeongeum.scheduler.push.service.PushConfirmationService;
 import kr.jeongeum.scheduler.recurring.repository.RecurringRepository;
 import kr.jeongeum.scheduler.reservation.domain.Reservation;
 import kr.jeongeum.scheduler.reservation.domain.TimeBlock;
@@ -37,6 +38,7 @@ public class LifecycleService {
     private final ReservationRepository reservations;
     private final RecurringRepository recurring;
     private final PushSubscriptionRepository subscriptions;
+    private final PushConfirmationService confirmations;
     private final ExchangeService exchanges;
     private final ExchangeNotificationTransitions exchangeNotifications;
     private final NotificationPublisher notifications;
@@ -48,7 +50,9 @@ public class LifecycleService {
     public LifecycleService(LifecycleRepository lifecycle,MemberRepository members,TeamRepository teams,
             ReservationRepository reservations,RecurringRepository recurring,PushSubscriptionRepository subscriptions,
             ExchangeService exchanges,ExchangeNotificationTransitions exchangeNotifications,NotificationPublisher notifications,
-            DirectoryMutationGuard guard,MemberAccess access,Clock clock, InvitationRepository invitations) {
+            DirectoryMutationGuard guard,MemberAccess access,Clock clock, InvitationRepository invitations,
+            PushConfirmationService confirmations) {
+        this.confirmations = confirmations;
         this.invitations = invitations;
         this.lifecycle=lifecycle; this.members=members; this.teams=teams; this.reservations=reservations;
         this.recurring=recurring; this.subscriptions=subscriptions; this.exchanges=exchanges;
@@ -170,6 +174,7 @@ public class LifecycleService {
             lifecycle.cancelMemberJobs(target,appliedAt);
             lifecycle.disposeInbox(target);
             sessionsRevoked=lifecycle.revokeSessions(target);
+            confirmations.revokeAfterWithdrawal(target);
         } else { lifecycle.cancelTeamJobs(target,appliedAt); }
         return lifecycle.record(actor,digest,fingerprint,withdrawal,target,expected,resultVersion,operation,
                 remaining.size(),lifecycle.invalidatedCount(affectedExchanges),assignments,subscriptionsStopped,

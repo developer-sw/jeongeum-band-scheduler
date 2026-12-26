@@ -1,4 +1,4 @@
-export interface PushPublicKey { enabled: boolean; publicKey: string | null }
+export interface PushPublicKey { enabled: boolean; publicKey: string | null; confirmationEnabled?: boolean }
 export interface PushDevice {
   id: string;
   deviceName: string;
