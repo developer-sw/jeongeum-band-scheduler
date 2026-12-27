@@ -64,6 +64,10 @@ public class VapidPushSender implements PushSender, PushConfirmationSender {
         return result.status() >= 200 && result.status() < 300;
     }
 
+    java.util.concurrent.Future<InetAddress[]> resolve(String host) {
+        return DNS.submit(() -> InetAddress.getAllByName(host));
+    }
+
     private Result transmit(String destination, java.util.concurrent.Callable<nl.martijndwars.webpush.HttpRequest> prepare,
                             java.util.function.BooleanSupplier stillAuthorized) {
         if (!enabled()) { return Result.transientFailure("PUSH_DISABLED"); }
@@ -71,7 +75,7 @@ public class VapidPushSender implements PushSender, PushConfirmationSender {
         try { endpoint=PushInputs.endpoint(destination); }
         catch (RuntimeException invalid) { return new Result(400,"ENDPOINT_INVALID",null); }
         try {
-            var resolved=DNS.submit(() -> InetAddress.getAllByName(endpoint.getHost()));
+            var resolved=resolve(endpoint.getHost());
             InetAddress[] addresses;
             try { addresses=resolved.get(3,TimeUnit.SECONDS); }
             finally { resolved.cancel(true); }
@@ -96,7 +100,8 @@ public class VapidPushSender implements PushSender, PushConfirmationSender {
                 var current = apple;
                 if (!current.usableAt(clock.instant())
                         || !current.value().equals(outbound.headers().firstValue("Authorization").orElseThrow())) {
-                    return Result.canceled();
+                    // No HTTP attempt yet. Only the business queue can retry, with a fresh permission check.
+                    return Result.transientFailure("PUSH_AUTHORIZATION_CHANGED");
                 }
             }
             HttpResponse<Void> result=http.send(outbound,HttpResponse.BodyHandlers.discarding());

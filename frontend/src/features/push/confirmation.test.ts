@@ -1,7 +1,7 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { bindApiActor, resetApiSession } from "@/lib/api/client";
+import { ApiError, bindApiActor, resetApiSession } from "@/lib/api/client";
 import { enableCurrentDevice, rememberPushBinding } from "./browser";
 import { offerConfirmation, proofLifetime } from "./confirmation";
 import { ConfirmationPanel } from "./confirmation-panel";
@@ -23,6 +23,10 @@ function fixture() {
     blocked: false,
     lost: false,
     offlineAfterConfirm: false,
+    beforeCsrf: undefined as (() => void) | undefined,
+    active: 0,
+    statusZeroAfterConfirm: false,
+    rejectConfirm: false,
     same: true,
     offered: true,
     recover: plan,
@@ -60,6 +64,7 @@ function fixture() {
   const response = (data: unknown, status = 200) => Response.json({ data, meta }, { status });
   const denied = () => Response.json({ error: { code: "PUSH_PROOF_REQUIRED" } }, { status: 409 });
   vi.stubGlobal("fetch", async (path: string, options: RequestInit) => {
+    if (path.endsWith("/csrf")) state.beforeCsrf?.();
     if (path.endsWith("/csrf")) return response({ headerName: "X-CSRF-TOKEN", token: "test" });
     const operation = path.split("/").at(-1)!;
     const body = JSON.parse(String(options.body));
@@ -74,6 +79,9 @@ function fixture() {
       case "confirm": {
         expect(body.accept).toBe(true);
         expect(state.current).toEqual(plan);
+        if (state.rejectConfirm) return denied();
+        state.active += 1;
+        if (state.statusZeroAfterConfirm) throw new ApiError(0, "OFFLINE", "");
         if (state.lost) state.current = null;
         if (state.offlineAfterConfirm) throw new TypeError("offline");
         return response(result, 201);
@@ -178,12 +186,83 @@ describe("Explicit verification before first subscription activation", () => {
     expect(f.state.current).toEqual(plan);
     active.cancel();
   });
-  it.each(["storage", "response"])("repairs only the same binding after lost %s without a second activation", async (loss) => {
+  it.each(["offline", "csrf"])("removes only the unsent plan and allows manual confirm after %s", async (failure) => {
+    const f = fixture();
+    const active = (await f.offer())();
+    await active.receive();
+    if (failure === "offline") Object.assign(navigator, { onLine: false });
+    else f.state.beforeCsrf = () => { throw new TypeError("CSRF unavailable"); };
+    const code = await active.confirm().catch((error: unknown) => error instanceof ApiError ? error.code : "unknown");
+    expect({
+      code, binding: Boolean(f.state.current), active: f.state.active,
+      posts: f.state.requested.filter(op => op === "confirm").length,
+    }).toEqual({ code: "PROOF_NOT_SENT", binding: false, active: 0, posts: 0 });
+    Object.assign(navigator, { onLine: true });
+    f.state.beforeCsrf = undefined;
+    expect(f.state.requested).toEqual(["eligible", "start", "received"]);
+    await active.confirm();
+    expect(f.state.requested).toEqual(["eligible", "start", "received", "confirm"]);
+    expect(f.state.active).toBe(1);
+    expect(f.state.current).toEqual(plan);
+    active.cancel();
+  });
+  it.each(["session", "account", "subscription", "hidden", "worker", "other binding"])("stops when %s changes during failed preparation", async (change) => {
+    const f = fixture();
+    const active = (await f.offer())();
+    await active.receive();
+    const other = { ...plan, bindingVersion: "1" };
+    f.state.beforeCsrf = () => {
+      if (change === "session") resetApiSession();
+      if (change === "account") bindApiActor("45");
+      if (change === "subscription") f.state.same = false;
+      if (change === "hidden") Object.assign(document, { visibilityState: "hidden" });
+      if (change === "worker") Object.assign(f.registration, { active: null });
+      if (change === "other binding") f.state.current = other;
+      throw new TypeError("CSRF unavailable");
+    };
+    const failure = await active.confirm().catch((error: unknown) => error);
+    expect(failure).toBeInstanceOf(Error);
+    expect(failure).not.toMatchObject({ code: "PROOF_NOT_SENT" });
+    expect(failure).not.toMatchObject({ code: "PROOF_RECOVERY" });
+    expect(f.state.current).toEqual(change === "other binding" ? other : change === "worker" ? plan : null);
+    expect(f.state.requested).not.toContain("confirm");
+    expect(f.state.active).toBe(0);
+    active.cancel();
+  });
+  it("never renews the deadline when preparation fails just before expiry", async () => {
+    const f = fixture();
+    const now = vi.spyOn(performance, "now").mockReturnValue(0);
+    const active = (await f.offer())();
+    await active.receive();
+    now.mockReturnValue(proofLifetime - 1);
+    Object.assign(navigator, { onLine: false });
+    await expect(active.confirm()).rejects.toMatchObject({ code: "PROOF_NOT_SENT" });
+    Object.assign(navigator, { onLine: true });
+    now.mockReturnValue(proofLifetime);
+    await expect(active.confirm()).rejects.toMatchObject({ code: "PUSH_PROOF_REQUIRED" });
+    expect(f.state.current).toBeNull();
+    expect(f.state.requested).toEqual(["eligible", "start", "received"]);
+    active.cancel();
+  });
+  it("does not retry or discard a binding after a rejected confirmation POST", async () => {
+    const f = fixture();
+    const active = (await f.offer())();
+    await active.receive();
+    f.state.rejectConfirm = true;
+    await expect(active.confirm()).rejects.toMatchObject({ code: "PROOF_RECOVERY" });
+    expect(f.state.current).toEqual(plan);
+    await expect(active.confirm()).rejects.toBeDefined();
+    expect(f.state.requested.filter(op => op === "confirm")).toHaveLength(1);
+    expect(f.state.active).toBe(0);
+    active.cancel();
+  });
+  it.each(["storage", "response", "status zero"])("repairs only the same binding after lost %s without a second activation", async (loss) => {
     const f = fixture();
     const active = (await f.offer())();
     await active.receive();
     f.state.lost = loss === "storage";
     f.state.offlineAfterConfirm = loss === "response";
+    f.state.statusZeroAfterConfirm = loss === "status zero";
     await expect(active.confirm()).rejects.toMatchObject({ code: "PROOF_RECOVERY" });
     const previous = f.state.current;
     f.state.recover = { ...plan, subscriptionId: "22" };
@@ -194,6 +273,8 @@ describe("Explicit verification before first subscription activation", () => {
     await expect(active.confirm()).rejects.toBeDefined();
     expect(f.state.current).toEqual(plan);
     expect(f.state.requested.filter(op => op === "confirm")).toHaveLength(1);
+    expect(f.state.active).toBe(1);
+    expect(f.state.requested.filter(op => op === "start")).toHaveLength(1);
     active.cancel();
   });
 });

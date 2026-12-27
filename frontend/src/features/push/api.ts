@@ -39,9 +39,9 @@ type ProofRequest =
   | { operation: "recover"; device: PushRegistration; planned: string };
 
 // No query/mutation cache, retries, URLs or error details containing verification material.
-export function requestProof(flow: string, { operation, ...fields }: ProofRequest, signal?: AbortSignal) {
+export function requestProof(flow: string, { operation, ...fields }: ProofRequest, signal?: AbortSignal, beforeFetch?: () => void) {
   return data(apiRequest<unknown>(`/api/v1/push-subscriptions/proof/${operation}`, {
-    method: "POST", body: { flow, ...fields }, signal,
+    method: "POST", body: { flow, ...fields }, signal, beforeFetch,
   }));
 }
 

@@ -76,6 +76,9 @@ export function ConfirmationPanel({ offer, onFinish }: { offer: ConfirmationOffe
       if (recover || error instanceof ApiError && error.code === "PROOF_RECOVERY") {
         setStep("recovery");
         if (recover) setNotice("복구하지 못했어요. 새로 등록하지 않고 기존 연결만 확인해요.");
+      } else if (error instanceof ApiError && error.code === "PROOF_NOT_SENT") {
+        setNotice("연결 확정 요청을 보내지 못했어요. 연결 상태를 확인한 뒤 남은 시간 안에 다시 확정해 주세요.");
+        setStep("received");
       } else if (error instanceof ApiError && error.code === "PROOF_STORAGE") {
         setNotice("기기에 연결 정보를 저장하지 못했어요. 아직 등록되지 않았어요. 시간 안에 다시 확정할 수 있어요.");
         setStep("received");

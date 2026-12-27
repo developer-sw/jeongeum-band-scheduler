@@ -120,18 +120,19 @@ export async function offerConfirmation(registration: ServiceWorkerRegistration,
           if (!exclusive) throw held();
           await verify(signal);
           fresh();
-          let rejected = false;
+          let preparing = false;
           try {
             try { await save(expected); }
             catch { throw new ApiError(0, "PROOF_STORAGE", ""); }
             await verify(signal);
             fresh();
-            submitted = true;
-            const result = await requestProof(flow, { operation: "confirm", device, planned: expected.subscriptionId, accept: true }, signal)
-              .catch((error) => {
-                rejected = error instanceof ApiError && error.status >= 400 && error.status < 500;
-                throw error;
-              });
+            preparing = true;
+            const result = await requestProof(flow, {
+              operation: "confirm", device, planned: expected.subscriptionId, accept: true,
+            }, signal, () => {
+              fresh();
+              submitted = true;
+            });
             if (!validPushDevice(result) || !result.active || !result.currentDevice ||
                 result.id !== expected.subscriptionId || result.bindingVersion !== expected.bindingVersion) throw held();
             await verify(signal);
@@ -139,11 +140,17 @@ export async function offerConfirmation(registration: ServiceWorkerRegistration,
             check(signal);
             rememberPushBinding(expected);
           } catch (error) {
-            // A lost HTTP response may already have activated this device. Never repeat confirm.
-            if (submitted && !rejected) {
-              throw new ApiError(0, "PROOF_RECOVERY", "");
+            // Once fetch was attempted, even a network error cannot prove non-delivery.
+            if (submitted) throw new ApiError(0, "PROOF_RECOVERY", "");
+            const cleanup = workerBinding(registration, null, expected);
+            if (preparing) {
+              // Only retry manually after removing our own plan under the same browser lock.
+              await cleanup;
+              await verify(signal);
+              fresh();
+              throw new ApiError(0, "PROOF_NOT_SENT", "");
             }
-            await workerBinding(registration, null, expected).catch(() => {});
+            await cleanup.catch(() => {});
             throw error;
           }
         });

@@ -3,7 +3,11 @@ package kr.jeongeum.scheduler.push.service;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
+import java.net.InetAddress;
+import java.net.http.HttpClient;
+import java.net.http.HttpHeaders;
 import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
 import java.security.KeyPair;
 import java.security.KeyPairGenerator;
 import java.security.SecureRandom;
@@ -15,13 +19,18 @@ import java.util.Arrays;
 import java.util.Base64;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import kr.jeongeum.scheduler.common.concurrency.DirectoryMutationGuard;
 import kr.jeongeum.scheduler.push.api.PushRequests;
 import kr.jeongeum.scheduler.push.domain.PushDelivery;
+import kr.jeongeum.scheduler.push.repository.PushDeliveryRepository;
+import kr.jeongeum.scheduler.push.repository.PushSubscriptionRepository;
 import nl.martijndwars.webpush.Utils;
 import org.bouncycastle.jce.ECNamedCurveTable;
 import org.bouncycastle.jce.interfaces.ECPrivateKey;
@@ -33,6 +42,8 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.MockedStatic;
+import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.transaction.PlatformTransactionManager;
 import tools.jackson.databind.json.JsonMapper;
 
 /** Real encryption and JWT generation, stopping at the JDK request. No DNS or delivery. */
@@ -148,6 +159,80 @@ class AppleVapidAuthorizationTest {
         assertFalse(initial.equals(renewed));
         now = START.plusSeconds(43200);
         assertTrue(renewed.equals(next(false)));
+    }
+
+    private PushDelivery delivery(int attempt) {
+        return new PushDelivery(1L, UUID.randomUUID(), attempt, 22, 33, 4, first.endpoint(), first.p256dh(),
+                first.auth(), "synthetic", "notice", "test", "/notifications", null, "IMPORTANT_NOTICE");
+    }
+
+    private HttpClient offlineTransport() throws Exception {
+        sender = spy(sender);
+        var address = InetAddress.getByAddress(new byte[]{(byte) 192, 88, 99, 1});
+        doReturn(CompletableFuture.completedFuture(new InetAddress[]{address})).when(sender).resolve(anyString());
+        var http = mock(HttpClient.class);
+        ReflectionTestUtils.setField(sender, "http", http);
+        return http;
+    }
+
+    @Test void rotationDuringFinalCheckKeepsUnsentDeliveryRetryable() throws Exception {
+        var http = offlineTransport();
+        String initial = next(false);
+        now = START.plusSeconds(43200 - 301);
+        var repository = mock(PushDeliveryRepository.class);
+        var processor = new PushDeliveryProcessor(repository, mock(PushSubscriptionRepository.class), sender,
+                mock(DirectoryMutationGuard.class), clock, mock(PlatformTransactionManager.class));
+        var delivery = delivery(1);
+        when(repository.claim(any(), any(), any())).thenReturn(Optional.of(delivery.jobId()));
+        when(repository.valid(eq(delivery.jobId()), any(), any()))
+                .thenReturn(Optional.of(delivery))
+                .thenAnswer(call -> {
+                    // A is already on the business request. Interleave B exactly at the renewal boundary.
+                    now = now.plusSeconds(1);
+                    assertFalse(initial.equals(selected(sender, prepare(sender, second, true))));
+                    return Optional.of(delivery);
+                })
+                .thenReturn(Optional.of(delivery));
+
+        assertTrue(processor.runOnce());
+        assertEquals(START.plusSeconds(43200 - 300), now);
+        verifyNoInteractions(http);
+        verify(repository, never()).cancel(anyLong(), any(), any(), any());
+        verify(repository).finish(eq(delivery.jobId()), any(), eq("RETRY_WAIT"), eq("PUSH_AUTHORIZATION_CHANGED"),
+                eq(now.plusSeconds(30)), eq(now));
+
+        // Only a subsequent claim with fresh permission may reach the simulated transport.
+        String refreshed = next(true);
+        now = now.plusSeconds(30);
+        when(repository.valid(eq(delivery.jobId()), any(), any())).thenReturn(Optional.of(delivery(2)));
+        when(http.<Void>send(any(), any())).thenAnswer(call -> {
+            HttpRequest request = call.getArgument(0);
+            assertTrue(refreshed.equals(request.headers().firstValue("Authorization").orElseThrow()));
+            assertFalse(Thread.holdsLock(sender));
+            HttpResponse<?> response = mock(HttpResponse.class);
+            when(response.statusCode()).thenReturn(201);
+            when(response.headers()).thenReturn(HttpHeaders.of(java.util.Map.of(), (k, v) -> true));
+            return response;
+        });
+        assertTrue(processor.runOnce());
+        verify(http, times(1)).send(any(), any());
+        verify(repository).finish(eq(delivery.jobId()), any(), eq("SENT"), isNull(), eq(now), eq(now));
+    }
+
+    @Test void rotationIsNotRevocationAndDoesNotRetryConfirmation() throws Exception {
+        var http = offlineTransport();
+        ReflectionTestUtils.setField(sender, "confirmationEnabled", true);
+        next(false);
+        now = START.plusSeconds(43200 - 301);
+        var notice = new PushConfirmationSender.Notice("VERIFY_PUSH_V1", UUID.randomUUID(), sample(32));
+        assertFalse(sender.sendConfirmation(first, notice, now.plusSeconds(120), () -> {
+            now = now.plusSeconds(1);
+            assertDoesNotThrow(() -> next(false));
+            return true;
+        }));
+        assertEquals(START.plusSeconds(43200 - 300), now);
+        assertEquals(-1, sender.send(delivery(1), () -> false).status());
+        verifyNoInteractions(http);
     }
 
     @Test void expiredOrInvalidCandidateCannotReplaceExpiredEntry() throws Exception {
