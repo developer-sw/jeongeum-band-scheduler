@@ -86,7 +86,7 @@ class FakeRunner:
             output.write((b"INVALID" if self.dump_bad else b"PGDMP") + b"FAKE-DUMP-NO-DATA" * 30)
             return b""
         statement = (data or b"").decode()
-        if "current_database()" in statement:
+        if "current_database()" in statement and b.FLYWAY_SQL not in statement:
             return (self.cfg["database"] + "|postgres\n0\nt\n" + ("t" if self.role_bad else "f") + "\n").encode()
         if b.FLYWAY_SQL in statement:
             tables = [f"table|public.table_{index}|1|{'a' * 32}" for index in range(self.tables)]

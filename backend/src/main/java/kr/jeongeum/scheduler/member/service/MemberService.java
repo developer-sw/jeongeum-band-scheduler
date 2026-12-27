@@ -36,6 +36,9 @@ public class MemberService {
         if (!"MEMBER".equals(role) && !"GLOBAL_ADMIN".equals(role)) { throw ApiException.invalidInput(); }
         guard.lock(); access.administratorForMutation(actorId);
         Member target = members.lockById(userId).orElseThrow(DirectoryInputs::notFound);
+        if ("WITHDRAWN".equals(target.status())) {
+            throw new ApiException(409, "MEMBER_ALREADY_WITHDRAWN", "탈퇴 회원의 권한은 변경할 수 없습니다.");
+        }
         DirectoryInputs.sameVersion(target.version(), version);
         if (!target.globalRole().equals(role)) {
             if (target.active() && target.globalAdmin() && "MEMBER".equals(role)

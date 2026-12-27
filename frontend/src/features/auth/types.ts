@@ -18,6 +18,7 @@ export interface LoginInput { loginId: string; password: string }
 export interface RegisterInput extends LoginInput { invitationToken: string; displayName: string }
 
 export interface Invitation {
+  recipientWithdrawn?: boolean;
   id: string;
   rosterEntryId: string | null;
   usedBy: string | null;

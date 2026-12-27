@@ -55,6 +55,15 @@ export function groupMembers(roster: RosterEntry[], accounts: AdminMember[]) {
   }
   const seenAccounts = new Set<string>();
   function append(entry: RosterEntry | null, account: AdminMember | null, key: string) {
+    if (account?.status === "WITHDRAWN" || entry?.accountStatus === "WITHDRAWN") {
+      // Either response can arrive first. Never combine a withdrawn state with an older raw name.
+      groups.members.push({ key, leaderTeams: [],
+        entry: entry && { ...entry, name: "탈퇴 회원", displayName: "탈퇴 회원", loginId: null,
+          accountStatus: "WITHDRAWN", signupGlobalRole: "MEMBER", leaderTeams: [] },
+        account: account && { ...account, status: "WITHDRAWN", loginId: null, displayName: "탈퇴 회원", globalRole: "MEMBER" },
+      });
+      return;
+    }
     const person: DirectoryPerson = { key, entry, account, leaderTeams: currentLeaderTeams(entry, account) };
     if (account?.globalRole === "GLOBAL_ADMIN" || !account && entry?.userId === null && entry.signupGlobalRole === "GLOBAL_ADMIN") groups.admins.push(person);
     else if (person.leaderTeams.length) groups.leaders.push(person);

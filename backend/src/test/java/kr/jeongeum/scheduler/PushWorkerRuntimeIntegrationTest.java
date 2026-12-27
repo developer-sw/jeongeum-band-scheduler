@@ -30,6 +30,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.context.annotation.Primary;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
@@ -44,6 +45,7 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
         properties = {"jeongeum.recurring.worker.enabled=false", "jeongeum.exchange.worker.enabled=false",
                 "jeongeum.push.worker.enabled=false", "jeongeum.reminder.worker.enabled=false"})
 @Import(PushWorkerRuntimeIntegrationTest.FixtureTime.class)
+@DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 @Timeout(180)
 class PushWorkerRuntimeIntegrationTest {
     private static final Instant INITIAL = Instant.parse("2026-10-30T02:00:00Z");

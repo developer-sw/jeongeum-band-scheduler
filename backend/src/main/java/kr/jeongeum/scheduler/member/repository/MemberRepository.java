@@ -34,7 +34,7 @@ public class MemberRepository {
     }
 
     public Optional<LoginCredential> findLoginCredential(String loginId) {
-        return jdbc.query("SELECT id, password_hash FROM users WHERE login_id = ?",
+        return jdbc.query("SELECT id, password_hash FROM users WHERE login_id = ? AND status = 'ACTIVE' AND password_hash IS NOT NULL",
                 (row, index) -> new LoginCredential(row.getLong("id"), row.getString("password_hash")),
                 loginId).stream().findFirst();
     }

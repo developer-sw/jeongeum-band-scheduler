@@ -153,6 +153,27 @@ class AuthenticationAttemptLimiterTest {
                 () -> limiter.loginAttempt("fixture", () -> true)).status());
     }
 
+    @Test
+    void sameLoginTextCannotSharePendingFailuresOrAResetAfterInternalIdChanges() {
+        var limiter = new AuthenticationAttemptLimiter(new MutableClock());
+        var owner = new AtomicReference<>("member:101");
+        var denial = new ApiException(401, "INVALID_CREDENTIALS", "synthetic");
+        // The original credential lookup has completed. Finish it after the second ID owns the text.
+        assertEquals(401, assertThrows(ApiException.class, () -> limiter.loginAttempt(owner::get, id -> id, original -> {
+            assertEquals("member:101", original);
+            owner.set("member:202");
+            for (int i = 0; i < 9; i++) { reject(limiter, owner.get()); }
+            throw denial;
+        })).status());
+        assertTrue(limiter.loginAttempt(owner::get, id -> id, id -> Boolean.TRUE).booleanValue());
+        assertTrue(limiter.loginAttempt(() -> "member:101", id -> id, id -> {
+            for (int i = 0; i < 10; i++) { reject(limiter, owner.get()); }
+            return Boolean.TRUE;
+        }).booleanValue());
+        assertEquals(429, assertThrows(ApiException.class,
+                () -> limiter.loginAttempt(owner::get, id -> id, id -> Boolean.TRUE)).status());
+    }
+
     private static void reject(AuthenticationAttemptLimiter limiter, String id) {
         ApiException failure = assertThrows(ApiException.class, () -> limiter.loginAttempt(id, () -> {
             throw new ApiException(401, "INVALID_CREDENTIALS", "synthetic");

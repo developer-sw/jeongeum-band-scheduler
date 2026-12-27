@@ -2,10 +2,10 @@
 
 import { createContext, useContext, useEffect, useRef } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { onApiAccessError, resetApiSession } from "@/lib/api/client";
+import { bindApiActor, onApiAccessError, resetApiSession } from "@/lib/api/client";
 import { getMember } from "./api";
 import { invalidatesSession } from "./access";
-import { memberQueryKey, replaceSessionCache } from "./session-cache";
+import { clearAccountData, memberQueryKey, replaceSessionCache } from "./session-cache";
 import type { Member } from "./types";
 import { directoryScope, pruneDirectoryCache } from "@/features/directory/queries";
 
@@ -24,7 +24,8 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
   const previousIdentity = useRef<string | null | undefined>(undefined);
   function recordIdentity(member: Member | null) {
     const identity = member?.status === "ACTIVE" ? member.id : null;
-    if (previousIdentity.current !== undefined && previousIdentity.current !== identity) resetApiSession();
+    if (previousIdentity.current !== undefined && previousIdentity.current !== identity) clearAccountData(client);
+    bindApiActor(identity);
     previousIdentity.current = identity;
   }
   const query = useQuery({
@@ -39,7 +40,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
   });
 
   useEffect(() => onApiAccessError((error) => {
-    if (invalidatesSession(error)) { resetApiSession(); previousIdentity.current = null; void replaceSessionCache(client, null); }
+    if (invalidatesSession(error)) { resetApiSession(); bindApiActor(null); previousIdentity.current = null; void replaceSessionCache(client, null); }
     else if (error.code === "FORBIDDEN") {
       client.removeQueries({ queryKey: ["admin"] });
       client.removeQueries({ queryKey: ["directory"] });
@@ -56,7 +57,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => { void pruneDirectoryCache(client, query.data ?? null); }, [client, scope, query.data]);
 
   return (
-    <SessionContext.Provider value={{
+    <SessionContext.Provider key={query.data?.id ?? "anonymous"} value={{
       member: query.data?.status === "ACTIVE" ? query.data : null,
       loading: query.isPending,
       error: query.error,

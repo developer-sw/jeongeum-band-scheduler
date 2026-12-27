@@ -11,7 +11,7 @@ import { logoutWithPushCleanup } from "@/features/auth/logout";
 import { directoryScope, pruneDirectoryCache } from "@/features/directory/queries";
 import { ApiError, resetApiSession } from "@/lib/api/client";
 import { deletePushDevice, getPushDevices, getPushPublicKey, registerPushDevice } from "./api";
-import { applicationServerKey, clearCurrentPushBinding, disablePushDevice, enableCurrentDevice, pushCapability, pushWorker, readPushClickDiagnostics, takePendingPushClick, workerBinding } from "./browser";
+import { applicationServerKey, cleanupCurrentPushDevice, rememberPushBinding, disablePushDevice, enableCurrentDevice, pushCapability, pushWorker, readPushClickDiagnostics, takePendingPushClick } from "./browser";
 import { pushErrorMessage } from "./errors";
 import { pushDevicesQuery, pushPublicKeyQuery, refreshPush } from "./queries";
 import { CapabilityNotice, PushDeviceCard } from "./settings-view";
@@ -22,20 +22,29 @@ const meta = { serverTime: "2026-10-14T03:00:00Z", timeZone: "Asia/Seoul" };
 const publicKey = Buffer.from([4, ...Array.from({ length: 64 }, (_, i) => i)]).toString("base64url");
 const device: PushDevice = { id: "71", deviceName: "가상 휴대폰", active: true, currentDevice: true, bindingVersion: "2", createdAt: meta.serverTime, updatedAt: meta.serverTime };
 const member: Member = { id: "push-fixture-member", loginId: "push-fixture-member", displayName: "가상 회원", status: "ACTIVE", globalRole: "MEMBER", teamMemberships: [] };
-afterEach(() => resetApiSession());
+afterEach(() => { rememberPushBinding(null); resetApiSession(); });
 function response(data: unknown) { return Response.json({ data, meta }); }
 function fakeFetch(data: unknown) { return vi.fn().mockImplementation(async (path: string) => path.endsWith("/csrf") ? response({ headerName: "X-CSRF-TOKEN", token: "fixture-csrf" }) : response(data)); }
 function browser({ secure = true, permission = "default", ios = false, installed = false, supported = true }: { secure?: boolean; permission?: NotificationPermission; ios?: boolean; installed?: boolean; supported?: boolean } = {}) {
-  let binding: PushBinding | null = { subscriptionId: "69", bindingVersion: "1" };
-  const active = { state: "activated", scriptURL: "https://jeongeum.example/push-sw.js", postMessage: vi.fn((message: { type: string; binding: PushBinding | null }, ports: MessagePort[]) => { if (message.type === "SET_PUSH_BINDING") binding = message.binding; ports[0].postMessage({ ok: true, binding }); ports[0].close(); }) };
+  let binding: PushBinding | null = { subscriptionId: device.id, bindingVersion: device.bindingVersion };
+  rememberPushBinding(binding);
+  const active = { state: "activated", scriptURL: "https://jeongeum.example/push-sw.js", postMessage: vi.fn((message: { type: string; binding?: PushBinding | null; expected?: PushBinding | null }, ports: MessagePort[]) => {
+    if (message.type === "COMPARE_PUSH_BINDING") {
+      if (message.expected?.subscriptionId !== binding?.subscriptionId || message.expected?.bindingVersion !== binding?.bindingVersion) {
+        ports[0].postMessage({ ok: false, binding: null }); ports[0].close(); return;
+      }
+      binding = message.binding ?? null;
+    }
+    ports[0].postMessage({ ok: true, binding }); ports[0].close();
+  }) };
   const subscription = { toJSON: () => ({ endpoint: "https://push.example.invalid/fixture", keys: { p256dh: "fixture-public-key", auth: "fixture-auth" } }), unsubscribe: vi.fn().mockResolvedValue(true) };
   const registration = { active, update: vi.fn().mockResolvedValue(undefined), pushManager: { getSubscription: vi.fn().mockResolvedValue(null), subscribe: vi.fn().mockResolvedValue(subscription) } };
   const worker = { getRegistration: vi.fn().mockResolvedValue(registration), register: vi.fn().mockResolvedValue(registration) };
   const notification = { permission, requestPermission: vi.fn().mockResolvedValue("granted") };
   vi.stubGlobal("Notification", notification);
   vi.stubGlobal("window", { isSecureContext: secure, PushManager: supported ? class {} : undefined, Notification: notification, location: { origin: "https://jeongeum.example" }, matchMedia: () => ({ matches: installed }) });
-  vi.stubGlobal("navigator", { userAgent: ios ? "iPhone" : "Fixture Browser", platform: ios ? "iPhone" : "Linux", maxTouchPoints: 0, onLine: true, ...(supported ? { serviceWorker: worker } : {}) });
-  return { worker, registration, subscription, notification, binding: () => binding };
+  vi.stubGlobal("navigator", { locks: { request: async (_name: string, _options: unknown, work: (lock: object) => Promise<unknown>) => work({}) }, userAgent: ios ? "iPhone" : "Fixture Browser", platform: ios ? "iPhone" : "Linux", maxTouchPoints: 0, onLine: true, ...(supported ? { serviceWorker: worker } : {}) });
+  return { worker, registration, subscription, notification, binding: () => binding, replace: (next: PushBinding) => { binding = next; } };
 }
 describe("Push device API and permission lifecycle", () => {
   it("waits for the newly installing worker when an older active worker already exists", async () => {
@@ -61,23 +70,54 @@ describe("Push device API and permission lifecycle", () => {
     expect(fetchMock).not.toHaveBeenCalled();
     expect(fixture.registration.pushManager.subscribe).not.toHaveBeenCalled();
   });
-  it("preserves a click only for temporary account reconciliation, with default cleanup unchanged", async () => {
+  it("passes the confirmed version for cleanup and rejects old-account cleanup after a transfer", async () => {
     const fixture = browser();
-    const registration = fixture.registration as unknown as ServiceWorkerRegistration;
-    await workerBinding(registration, null, true);
-    expect(fixture.registration.active.postMessage).toHaveBeenLastCalledWith({ type: "SET_PUSH_BINDING", binding: null, preservePendingClick: true }, expect.any(Array));
-    await clearCurrentPushBinding();
-    expect(fixture.registration.active.postMessage).toHaveBeenLastCalledWith({ type: "SET_PUSH_BINDING", binding: null }, expect.any(Array));
+    const old = fixture.binding();
+    const next = { subscriptionId: device.id, bindingVersion: "3" };
+    fixture.replace(next);
+    fixture.registration.pushManager.getSubscription.mockResolvedValue(fixture.subscription);
+    expect(await cleanupCurrentPushDevice()).toEqual({ browserCleanupComplete: false });
+    expect(fixture.registration.active.postMessage).toHaveBeenLastCalledWith({ type: "COMPARE_PUSH_BINDING", binding: null, expected: old }, expect.any(Array));
+    expect(fixture.subscription.unsubscribe).not.toHaveBeenCalled();
+    expect(fixture.binding()).toEqual(next);
+    // No proof in this tab. Reading another account's binding must not grant the right to erase it.
+    expect(await cleanupCurrentPushDevice()).toEqual({ browserCleanupComplete: false });
+    expect(fixture.binding()).toEqual(next);
+    rememberPushBinding(next);
+    expect(await cleanupCurrentPushDevice()).toEqual({ browserCleanupComplete: true });
+    expect(fixture.subscription.unsubscribe).toHaveBeenCalledOnce();
+    expect(fixture.binding()).toBeNull();
+  });
+  it("leaves native ownership untouched when another tab holds the lock or the lock API is absent", async () => {
+    const fixture = browser();
+    fixture.registration.pushManager.getSubscription.mockResolvedValue(fixture.subscription);
+    const old = fixture.binding();
+    Object.assign(navigator, { locks: { request: (_name: string, _options: unknown, work: (lock: null) => void) => work(null) } });
+    expect(await cleanupCurrentPushDevice()).toEqual({ browserCleanupComplete: false });
+    expect(fixture.binding()).toEqual(old);
+    Object.assign(navigator, { locks: undefined });
+    expect(await cleanupCurrentPushDevice(old)).toEqual({ browserCleanupComplete: false });
+    expect(fixture.binding()).toBeNull();
+    expect(fixture.subscription.unsubscribe).not.toHaveBeenCalled();
+  });
+  it("aborts a permission prompt completed in a new session before subscription or a server write", async () => {
+    const fixture = browser();
+    const network = fakeFetch(device); vi.stubGlobal("fetch", network);
+    const task = enableCurrentDevice(publicKey, "가상 기기");
+    resetApiSession();
+    await expect(task).rejects.toMatchObject({ name: "AbortError" });
+    expect(fixture.worker.register).not.toHaveBeenCalled();
+    expect(network).not.toHaveBeenCalled();
   });
   it("accepts only a verified worker's internal click destination", async () => {
     const fixture = browser();
     let path: string | null = "/notices/91";
     fixture.registration.active.postMessage.mockImplementation((_message, ports) => { ports[0].postMessage({ ok: true, path }); ports[0].close(); });
     const registration = fixture.registration as unknown as ServiceWorkerRegistration;
-    expect(await takePendingPushClick(registration)).toBe("/notices/91");
-    for (path of ["https://outside.example/notices/1", "//outside.example", "/notices/1#extra", "/notices/1\n", "/api/v1/users", "/reservations?reservationId=1&extra=2"]) await expect(takePendingPushClick(registration)).rejects.toThrow("Invalid Push click destination");
+    expect(await takePendingPushClick(registration, fixture.binding()!)).toBe("/notices/91");
+    for (path of ["https://outside.example/notices/1", "//outside.example", "/notices/1#extra", "/notices/1\n", "/api/v1/users", "/reservations?reservationId=1&extra=2"]) await expect(takePendingPushClick(registration, fixture.binding()!)).rejects.toThrow("Invalid Push click destination");
     path = null;
-    expect(await takePendingPushClick(registration)).toBeNull();
+    expect(await takePendingPushClick(registration, fixture.binding()!)).toBeNull();
   });
   it("reads bounded non-personal click diagnostics and rejects untrusted diagnostic content", async () => {
     const fixture = browser();
@@ -125,10 +165,10 @@ describe("Push device API and permission lifecycle", () => {
     const denied = browser({ permission: "denied" }); await expect(enableCurrentDevice(publicKey, "fixture")).rejects.toMatchObject({ name: "NotAllowedError" }); expect(denied.notification.requestPermission).not.toHaveBeenCalled(); expect(denied.worker.register).not.toHaveBeenCalled();
     const offline = browser(); Object.assign(navigator, { onLine: false }); const fetchMock = vi.fn(); vi.stubGlobal("fetch", fetchMock); await expect(enableCurrentDevice(publicKey, "fixture")).rejects.toMatchObject({ code: "OFFLINE" }); expect(offline.notification.requestPermission).not.toHaveBeenCalled(); expect(fetchMock).not.toHaveBeenCalled();
   });
-  it("leaves private payloads unbound after a lost registration response and clears only this browser on logout", async () => {
+  it("does not overwrite any binding after a lost registration response and clears only confirmed ownership on logout", async () => {
     const fixture = browser({ permission: "granted" }); const fetchMock = vi.fn().mockImplementation(async (path: string) => { if (path.endsWith("/csrf")) return response({ headerName: "X-CSRF-TOKEN", token: "fixture-csrf" }); throw new TypeError("lost response"); }); vi.stubGlobal("fetch", fetchMock);
-    await expect(enableCurrentDevice(publicKey, "fixture")).rejects.toThrow("lost response"); expect(fixture.binding()).toBeNull(); expect(fixture.notification.requestPermission).not.toHaveBeenCalled();
-    vi.stubGlobal("fetch", fakeFetch(device)); await enableCurrentDevice(publicKey, "fixture"); expect(fixture.binding()).not.toBeNull(); const count = fetchMock.mock.calls.length; await clearCurrentPushBinding(); expect(fixture.binding()).toBeNull(); expect(fetchMock.mock.calls).toHaveLength(count);
+    await expect(enableCurrentDevice(publicKey, "fixture")).rejects.toThrow("lost response"); expect(fixture.binding()).toEqual({ subscriptionId: device.id, bindingVersion: device.bindingVersion }); expect(fixture.notification.requestPermission).not.toHaveBeenCalled();
+    vi.stubGlobal("fetch", fakeFetch(device)); await enableCurrentDevice(publicKey, "fixture"); expect(fixture.binding()).not.toBeNull(); const count = fetchMock.mock.calls.length; await cleanupCurrentPushDevice(); expect(fixture.binding()).toBeNull(); expect(fetchMock.mock.calls).toHaveLength(count);
   });
   it("rejects invalid VAPID key formats and lengths before any permission prompt", async () => {
     for (const key of ["", "not-a-key", "../invalid", Buffer.from([4, 1]).toString("base64url")]) expect(() => applicationServerKey(key)).toThrow();
@@ -145,7 +185,7 @@ describe("Push device API and permission lifecycle", () => {
     vi.stubGlobal("fetch", vi.fn().mockImplementation(async (path: string) => path.endsWith("/csrf") ? response({ headerName: "X-CSRF-TOKEN", token: "fixture-csrf" }) : new Response(null, { status: 204 })));
     expect(await disablePushDevice(device)).toEqual({ browserCleanupComplete: false }); expect(fixture.binding()).toBeNull();
   });
-  it("logs out on the server even if binding storage rejects cleanup, and still attempts browser unsubscribe", async () => {
+  it("logs out on the server if binding storage rejects cleanup, without guessing browser ownership", async () => {
     const fixture = browser({ permission: "granted" });
     fixture.registration.pushManager.getSubscription.mockResolvedValue(fixture.subscription);
     fixture.registration.active.postMessage.mockImplementation((_message, ports) => { ports[0].postMessage({ ok: false, binding: null }); ports[0].close(); });
@@ -153,7 +193,7 @@ describe("Push device API and permission lifecycle", () => {
     vi.stubGlobal("fetch", fetchMock);
     expect(await logoutWithPushCleanup()).toEqual({ browserCleanupComplete: false });
     expect(fetchMock.mock.calls.filter(([path]) => path === "/api/v1/auth/logout")).toHaveLength(1);
-    expect(fixture.subscription.unsubscribe).toHaveBeenCalledOnce();
+    expect(fixture.subscription.unsubscribe).not.toHaveBeenCalled();
     expect(fetchMock.mock.calls.some(([path]) => path.includes("push-subscriptions"))).toBe(false);
   });
   it("attempts server logout before a nonresponsive worker's timeout without replaying the mutation", async () => {
@@ -169,7 +209,7 @@ describe("Push device API and permission lifecycle", () => {
       expect(fixture.subscription.unsubscribe).not.toHaveBeenCalled();
       await vi.advanceTimersByTimeAsync(5000);
       expect(await task).toEqual({ browserCleanupComplete: false });
-      expect(fixture.subscription.unsubscribe).toHaveBeenCalledOnce();
+      expect(fixture.subscription.unsubscribe).not.toHaveBeenCalled();
       expect(fetchMock.mock.calls.filter(([path]) => path === "/api/v1/auth/logout")).toHaveLength(1);
     } finally { vi.useRealTimers(); }
   });

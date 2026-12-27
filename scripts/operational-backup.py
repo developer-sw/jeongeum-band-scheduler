@@ -267,7 +267,7 @@ def capture(runner, workspace, now):
         need(core().supported_flyway_history(lines), "OPERATIONAL_FLYWAY_HISTORY_REJECTED")
         need(all(match(r"table\|public\.[a-z_][a-z0-9_]*\|[0-9]+\|[a-f0-9]{32}", x) for x in tables)
              and all(match(r"sequence\|public\.[a-z_][a-z0-9_]*\|[0-9]+\|[tf]", x) for x in sequences)
-             and len(lines) == 69, "OPERATIONAL_PRIVATE_MANIFEST_REJECTED")
+             and len(lines) in (69, 70), "OPERATIONAL_PRIVATE_MANIFEST_REJECTED")
         (workspace / FILES[1]).write_text(manifest, encoding="utf-8")
         dump = workspace / FILES[0]
         with dump.open("xb") as output:

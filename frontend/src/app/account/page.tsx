@@ -2,6 +2,7 @@
 
 import Image from "next/image";
 import Link from "next/link";
+import { PushSettingsLink } from "@/features/push/settings-link";
 import { useRouter } from "next/navigation";
 import { AppShell } from "@/components/app-shell";
 import { FormError, SessionGate, primaryButton, secondaryButton } from "@/components/auth-ui";
@@ -33,7 +34,7 @@ export default function AccountPage() {
       </dl>
       <div className="flex flex-wrap gap-3"><Link href="/" className={primaryButton}>오늘의 시간표</Link>{member.globalRole === "GLOBAL_ADMIN" && <Link href="/admin/invitations" className={secondaryButton}>개인 초대 관리</Link>}<button type="button" className={secondaryButton} onClick={() => void signOut()} disabled={action.pending}>{action.pending ? "로그아웃하는 중…" : "로그아웃"}</button></div>
       <p className="mt-4 text-sm leading-7 text-navy-soft">공용 기기를 사용했다면 이용 후 로그아웃해 주세요. 로그아웃하면 이 기기의 Push 알림만 중단돼요.</p>
-      <Link href="/notifications/settings" className={`${secondaryButton} mt-4`}>기기 알림 설정</Link>
+      <PushSettingsLink className={`${secondaryButton} mt-4`}>기기 알림 설정</PushSettingsLink>
       <div className="mt-4"><FormError message={action.error} /></div>
     </section>
     <section className={panelClass}>

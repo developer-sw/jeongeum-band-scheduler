@@ -32,6 +32,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
@@ -44,8 +45,9 @@ import tools.jackson.databind.ObjectMapper;
 @Testcontainers
 @ActiveProfiles("local")
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
-        "jeongeum.recurring.worker.enabled=false", "jeongeum.exchange.worker.enabled=false",
+        "jeongeum.privacy.enabled=true", "jeongeum.recurring.worker.enabled=false", "jeongeum.exchange.worker.enabled=false",
         "jeongeum.reminder.worker.enabled=false", "jeongeum.push.worker.enabled=false", "jeongeum.push.enabled=false"})
+@DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 @Timeout(120)
 class RosterSignupRoleIntegrationTest {
     @Container static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer(

@@ -93,7 +93,11 @@ async function calendar(client, date, days) {
   return client.call("GET", `/api/v1/schedule?from=${date}&to=${dayAfter(date, days - 1)}`);
 }
 
-async function seedBookings(clients, admin, teams, dates, blocks) {
+export function requireFixtureVersion(version) {
+  if (version !== "14") throw new Error("Expected Flyway V14");
+}
+
+export async function seedBookings(clients, admin, teams, dates, blocks) {
   for (let d = 1; d < 31; d++) {
     const account = 30 + (seed + d * 7) % (clients.length - 30);
     const team = teams[account % 10];
@@ -102,8 +106,9 @@ async function seedBookings(clients, admin, teams, dates, blocks) {
       payload(day, blocks[1], team), payload(day, blocks[2], null, "KEYBOARD")]) {
       const booked = requireStatus(await clients[account].call("POST", "/api/v1/reservations", body, randomUUID()), 201, "seed booking");
       if (body.blockCode === blocks[2] && d % 5 === 0) {
-        requireStatus(await clients[account].call("POST", `/api/v1/reservations/${booked.id}/cancel`,
-          { expectedVersion: Number(booked.version), reason: "Synthetic cancellation" }, randomUUID()), 200, "seed cancel");
+        const canceled = requireStatus(await clients[account].call("POST", `/api/v1/reservations/${booked.id}/cancel`,
+          { expectedVersion: Number(booked.version) }, randomUUID()), 200, "seed cancel");
+        if (canceled.status !== "CANCELED") throw new Error("Expected canceled seed reservation");
       } else if (body.blockCode === blocks[2] && d % 5 === 1) {
         requireStatus(await clients[account].call("PATCH", `/api/v1/reservations/${booked.id}`,
           { expectedVersion: Number(booked.version), date: day, blockCode: blocks[3], instrumentCodes: ["KEYBOARD"] }, randomUUID()),
@@ -304,7 +309,8 @@ async function runMain(args) {
   if (image.Config?.Labels?.["io.jeongeum.performance.source"] !== commit || image.Architecture !== "amd64") {
     throw new Error("Backend image source or architecture mismatch");
   }
-  const pg = JSON.parse(docker(["image", "inspect", pgImage]))[0];
+  // Docker Desktop may not resolve tag@digest locally. Check the tag's digest before running by ID.
+  const pg = JSON.parse(docker(["image", "inspect", pgImage.split("@")[0]]))[0];
   if (!pg.RepoDigests?.some((d) => d.split("@")[1] === pgImage.split("@")[1])) throw new Error("PostgreSQL digest mismatch");
   const runId = randomBytes(6).toString("hex");
   const label = `io.jeongeum.performance.run=${runId}`;
@@ -370,9 +376,7 @@ async function runMain(args) {
     identifiers.push(bootstrap);
     if (docker(["wait", bootstrap]) !== "0") throw new Error("Synthetic administrator bootstrap failed");
     console.log("Synthetic database and administrator ready");
-    if (sql("SELECT version FROM flyway_schema_history WHERE success AND version IS NOT NULL ORDER BY installed_rank DESC LIMIT 1;") !== "13") {
-      throw new Error("Expected Flyway V13");
-    }
+    requireFixtureVersion(sql("SELECT version FROM flyway_schema_history WHERE success AND version IS NOT NULL ORDER BY installed_rank DESC LIMIT 1;"));
     sql("CREATE EXTENSION pg_stat_statements;\nBEGIN;\n" + seedSql + "\nCOMMIT;");
     const jvm = "-XX:MaxRAMPercentage=50.0 -XX:+ExitOnOutOfMemoryError -javaagent:/tmp-probe/pool-probe.jar=/tmp/pool.tsv";
     const app = docker(["run", "-d", ...common, "--name", `${prefix}-app`, "--cpus", "1.25",

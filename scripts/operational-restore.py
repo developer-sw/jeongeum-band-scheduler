@@ -144,14 +144,17 @@ def validate_private_manifest(data):
         raise RestoreError("OPRESTORE_PRIVATE_MANIFEST_REJECTED") from None
     tables = [line for line in lines if line.startswith("table|")]
     sequences = [line for line in lines if line.startswith("sequence|")]
-    # Keep previously qualified V12 archives restorable while admitting exactly
-    # the reviewed V13 time-block expansion. No unknown/missing/failed version.
-    supported = tuple("flyway|" + ",".join(f"{version}:true" for version in range(1, latest + 1))
-                      for latest in (12, 13))
+    # Existing 69-line archives cannot authorize V14. The additional line is
+    # checked against the same root-owned reference as capture, before any DB access.
     flyway = [line for line in lines if line.startswith("flyway|")]
-    need(len(lines) == 69 and len(tables) == 39 and len(sequences) == 29
-         and len(flyway) == 1 and flyway[0] in supported,
+    legacy = tuple("flyway|" + ",".join(f"{version}:true" for version in range(1, latest + 1))
+                   for latest in (12, 13))
+    need(len(tables) == 39 and len(sequences) == 29 and len(flyway) == 1,
          "OPRESTORE_PRIVATE_MANIFEST_REJECTED")
+    if len(lines) == 70 and lines[-1].startswith("v14|"):
+        need(core().supported_flyway_history(lines), "OPRESTORE_PRIVATE_MANIFEST_REJECTED")
+    else:
+        need(len(lines) == 69 and flyway[0] in legacy, "OPRESTORE_PRIVATE_MANIFEST_REJECTED")
     need(all(re.fullmatch(r"table\|public\.[a-z_][a-z0-9_]*\|[0-9]+\|[a-f0-9]{32}", line) for line in tables)
          and all(re.fullmatch(r"sequence\|public\.[a-z_][a-z0-9_]*\|[0-9]+\|[tf]", line) for line in sequences),
          "OPRESTORE_PRIVATE_MANIFEST_REJECTED")
@@ -311,6 +314,17 @@ ROLLBACK;
         need(objects == ["0"], "OPRESTORE_TARGET_NOT_EMPTY")
 
 
+def compare_private_manifest(data, actual):
+    expected = validate_private_manifest(data)
+    if len(expected) == 70:
+        # pg_restore can re-render array casts and the time-block OR check.
+        # Only the layout can differ, and both layouts must be trusted.
+        need(len(actual) == 70 and core().supported_flyway_history(actual), "OPRESTORE_V14_SCHEMA_REJECTED")
+        # The other two witness fields (history digest and ownership) are pinned.
+        actual, expected = actual[:-1], expected[:-1]
+    need(actual == expected, "OPRESTORE_FINGERPRINT_MISMATCH")
+
+
 def restore(cfg, cipher_path, identity_path, age_binary, runner=None):
     validate_config(cfg)
     cipher, identity = private_path(cipher_path), private_path(identity_path)
@@ -335,7 +349,7 @@ def restore(cfg, cipher_path, identity_path, age_binary, runner=None):
     c = core()
     statement = "BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY;\n" + c.MANIFEST_SQL + c.SEQUENCE_SQL + c.FLYWAY_SQL + "\nROLLBACK;\n"
     actual = operations().sql(runner, statement).strip().splitlines()
-    need(actual == validate_private_manifest(contents["database.private.manifest"]), "OPRESTORE_FINGERPRINT_MISMATCH")
+    compare_private_manifest(contents["database.private.manifest"], actual)
     return {"ok": True, "status": "independent-restore-verified", "restoredTables": 39, "restoredSequences": 29,
             "sourceMode": cfg["expected_source"]["mode"], "targetMode": "qualification-restore",
             "productionTargetTouched": False, "filesActivated": False, "targetPreserved": True}

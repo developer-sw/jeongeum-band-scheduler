@@ -1,10 +1,13 @@
 import type { AdminMember, Team } from "@/features/directory/types";
 import type { LifecycleIntent, LifecycleTarget } from "./types";
 
-export function lifecycleReasonError(reason: string) {
-  return reason.trim().length > 500 ? "처리 사유는 500자 이내로 입력해 주세요." : null;
+export function lifecycleReasonError(reason: string, kind: LifecycleTarget["kind"] = "WITHDRAW") {
+  const code = reason.trim();
+  return !code || code === "ADMIN_DECISION" || (kind === "WITHDRAW" && code === "MEMBER_REQUEST")
+    ? null : "처리 사유를 목록에서 선택해 주세요.";
 }
 export function lifecycleIntent(target: LifecycleTarget, reason: string): LifecycleIntent {
+  if (lifecycleReasonError(reason, target.kind)) throw new TypeError("Invalid closure reason.");
   const normalized = reason.trim();
   return { kind: target.kind, id: target.id, input: { expectedVersion: target.version, ...(normalized ? { reason: normalized } : {}) } };
 }

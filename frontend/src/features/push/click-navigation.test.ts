@@ -47,7 +47,7 @@ describe("Verified pending Push click navigation", () => {
     expect(pushWorker).toHaveBeenCalledOnce();
     expect(workerBinding).toHaveBeenCalledExactlyOnceWith(registration, "READ");
     expect(getPushDevices).toHaveBeenCalledExactlyOnceWith(controller.signal);
-    expect(takePendingPushClick).toHaveBeenCalledExactlyOnceWith(registration);
+    expect(takePendingPushClick).toHaveBeenCalledExactlyOnceWith(registration, binding);
     expect(fixture.assign).toHaveBeenCalledExactlyOnceWith(target);
     expect(vi.mocked(getPushDevices).mock.invocationCallOrder[0]).toBeLessThan(vi.mocked(takePendingPushClick).mock.invocationCallOrder[0]);
   });
@@ -102,14 +102,14 @@ describe("Verified pending Push click navigation", () => {
     const fixture = browser(); vi.mocked(getPushDevices).mockResolvedValue({ subscriptions: [current] });
     await restorePendingPushClick();
     expect(workerBinding).toHaveBeenNthCalledWith(1, registration, "READ");
-    expect(workerBinding).toHaveBeenNthCalledWith(2, registration, null);
+    expect(workerBinding).toHaveBeenNthCalledWith(2, registration, null, binding);
     expect(takePendingPushClick).not.toHaveBeenCalled(); expect(fixture.assign).not.toHaveBeenCalled();
   });
 
   it("clears the worker binding when the signed-in account has no registered devices", async () => {
     const fixture = browser(); vi.mocked(getPushDevices).mockResolvedValue({ subscriptions: [] });
     await restorePendingPushClick();
-    expect(workerBinding).toHaveBeenLastCalledWith(registration, null);
+    expect(workerBinding).toHaveBeenLastCalledWith(registration, null, binding);
     expect(takePendingPushClick).not.toHaveBeenCalled(); expect(fixture.assign).not.toHaveBeenCalled();
   });
 
@@ -166,7 +166,7 @@ describe("Push click recovery wake-up listeners", () => {
     message(fixture.serviceWorker, { type: "JEONGEUM_PUSH_CLICK", targetPath: "https://outside.example/", url: "//outside.example/" });
     await Promise.all(tasks);
     expect(recover).toHaveBeenCalledOnce();
-    expect(takePendingPushClick).toHaveBeenCalledExactlyOnceWith(registration);
+    expect(takePendingPushClick).toHaveBeenCalledExactlyOnceWith(registration, binding);
     expect(fixture.assign).toHaveBeenCalledExactlyOnceWith(target);
     stop();
   });

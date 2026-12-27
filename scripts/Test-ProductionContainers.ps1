@@ -67,6 +67,13 @@ function Write-QaResultExport {
     param([Parameter(Mandatory)] [string]$Path, [Parameter(Mandatory)] [string]$RepositoryRoot,
         [Parameter(Mandatory)] [Collections.IDictionary]$Summary)
     $checkedPath = Assert-QaResultPath -Path $Path -RepositoryRoot $RepositoryRoot
+    # Failed runs can export partial diagnostics. Only a V14 run may export success.
+    if ($Summary.passed) {
+        $historyChecks = @($Summary.checks | Where-Object { $_ -like 'flyway_*' })
+        if ($historyChecks.Count -ne 1 -or $historyChecks[0] -cne 'flyway_v1_through_v14_success') {
+            throw 'QA_FLYWAY_PROOF_INVALID'
+        }
+    }
     $safeSummary = [ordered]@{}
     foreach ($name in @('passed', 'checks', 'cleanupVerified', 'resourcesKept', 'developmentDatabaseAccessed', 'actualPushSent', 'restoreScope')) {
         $safeSummary[$name] = $Summary[$name]
@@ -82,8 +89,8 @@ function Write-QaResultExport {
 
 function Assert-QaFlywayHistory {
     param([Parameter(Mandatory)] [string]$Actual)
-    $expected = ((1..13 | ForEach-Object { "${_}:true" }) -join ',')
-    if ($Actual -cne $expected) { throw 'QA_FLYWAY_HISTORY_INVALID' }
+    $expected = ((1..14 | ForEach-Object { "${_}:true" }) -join ',')
+    if (-not [string]::Equals($Actual, $expected, [StringComparison]::Ordinal)) { throw 'QA_FLYWAY_HISTORY_INVALID' }
 }
 
 function Assert-QaTimeBlockMapping {
@@ -504,7 +511,7 @@ try {
     Invoke-QaDocker -Arguments @('cp', "${caddy}:/data/caddy/pki/authorities/local/root.crt", (Join-Path $qaDirectory 'caddy-root.crt'))
     $versions = Invoke-QaSql -Database $qaDatabase -Sql "SELECT string_agg(coalesce(version, 'unversioned') || ':' || success::text, ',' ORDER BY installed_rank) FROM flyway_schema_history;"
     Assert-QaFlywayHistory -Actual $versions
-    $qaChecks.Add('flyway_v1_through_v13_success')
+    $qaChecks.Add('flyway_v1_through_v14_success')
     $timeBlocks = Invoke-QaSql -Database $qaDatabase -Sql "SELECT string_agg(code || ':' || start_minute || ':' || end_minute || ':' || duration_minutes, '|' ORDER BY start_minute) FROM time_blocks;"
     Assert-QaTimeBlockMapping -Actual $timeBlocks
     $qaChecks.Add('canonical_22_time_blocks_preserve_existing_codes')

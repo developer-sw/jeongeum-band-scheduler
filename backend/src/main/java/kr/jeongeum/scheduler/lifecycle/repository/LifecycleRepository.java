@@ -85,8 +85,16 @@ public class LifecycleRepository {
         return count;
     }
     public void withdraw(long target, Instant now) {
-        jdbc.update("UPDATE users SET status='WITHDRAWN',withdrawn_at=?,version=version+1 WHERE id=?",
-                Timestamp.from(now), target);
+        int changed = jdbc.update("""
+                UPDATE users SET status='WITHDRAWN', withdrawn_at=?, version=version+1,
+                    global_role='MEMBER', login_id=NULL, display_name=NULL, password_hash=NULL
+                WHERE id=? AND status IN ('ACTIVE','INACTIVE')
+                """, Timestamp.from(now), target);
+        if (changed != 1) { throw new IllegalStateException("Unexpected withdrawal count"); }
+        jdbc.update("""
+                UPDATE roster_entries SET name=NULL, signup_global_role='MEMBER', updated_at=?, version=version+1
+                WHERE user_id=?
+                """, Timestamp.from(now), target);
         jdbc.update("""
                 UPDATE team_memberships m SET status='REMOVED',role='MEMBER',updated_at=?,version=m.version+1
                 FROM roster_entries r WHERE m.roster_entry_id=r.id AND r.user_id=? AND m.status='ACTIVE'
@@ -122,6 +130,12 @@ public class LifecycleRepository {
                 WHERE j.status IN ('PENDING','RETRY_WAIT','PROCESSING') AND (j.owner_user_id=? OR EXISTS(
                     SELECT 1 FROM notifications n WHERE n.id=j.notification_id AND n.user_id=?))
                 """, Timestamp.from(now), Timestamp.from(now), user, user);
+    }
+    public void disposeInbox(long user) {
+        jdbc.update("""
+                UPDATE notifications SET title=NULL, body=NULL, target_path=NULL, read_at=NULL
+                WHERE user_id=? AND title IS NOT NULL
+                """, user);
     }
     public void cancelTeamJobs(long team, Instant now) {
         jdbc.update("""

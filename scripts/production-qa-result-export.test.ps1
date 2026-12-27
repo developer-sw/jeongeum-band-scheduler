@@ -88,10 +88,15 @@ try {
         Assert-FailureCode $case[1] @{ ImageBuild = $true; StandardOutput = "$gradleStep`n#28 5.1 $($case[0])"; StandardError = $gradleTarget } $case[1]
     }
     Assert-FailureCode 'unrelated_step_is_not_gradle_evidence' @{ ImageBuild = $true; StandardOutput = "$gradleStep`n#27 5.1 java.net.UnknownHostException: $secretSentinel"; StandardError = $gradleTarget } 'QA_BUILD_BACKEND_GRADLE_STEP_FAILED'
-    $history = ((1..13 | ForEach-Object { "${_}:true" }) -join ',')
+    $history = ((1..14 | ForEach-Object { "${_}:true" }) -join ',')
     Assert-QaFlywayHistory -Actual $history
-    Assert-Check 'all_thirteen_migrations_succeeded' $true
-    Assert-Rejected 'failed_future_migration_not_hidden' { Assert-QaFlywayHistory -Actual ($history + ',14:false') }
+    Assert-Check 'all_fourteen_migrations_succeeded' $true
+    Assert-Rejected 'v13_only_rejected' { Assert-QaFlywayHistory -Actual ($history.Replace(',14:true', '')) }
+    Assert-Rejected 'failed_v14_rejected' { Assert-QaFlywayHistory -Actual ($history.Replace('14:true', '14:false')) }
+    Assert-Rejected 'duplicate_v14_rejected' { Assert-QaFlywayHistory -Actual ($history + ',14:true') }
+    Assert-Rejected 'out_of_order_rejected' { Assert-QaFlywayHistory -Actual ($history.Replace('13:true,14:true', '14:true,13:true')) }
+    Assert-Rejected 'future_migration_rejected' { Assert-QaFlywayHistory -Actual ($history + ',15:true') }
+    Assert-Rejected 'failed_future_migration_not_hidden' { Assert-QaFlywayHistory -Actual ($history + ',15:false') }
     Assert-Rejected 'failed_v13_rejected' { Assert-QaFlywayHistory -Actual ($history.Replace('13:true', '13:false')) }
     Assert-Rejected 'missing_v12_rejected' { Assert-QaFlywayHistory -Actual ($history.Replace(',12:true', '')) }
     Assert-Rejected 'unversioned_migration_rejected' { Assert-QaFlywayHistory -Actual ($history + ',unversioned:true') }
@@ -146,8 +151,14 @@ try {
     Assert-Rejected 'target_link_rejected' { Assert-QaResultPath -Path $targetLink -RepositoryRoot $testRoot }
     $successPath = Join-Path $testRoot ".local/production-image-release-qa-$([Guid]::NewGuid().ToString('N')).json"
     $summary.passed = $true
+    $summary.checks = @('synthetic_only', 'flyway_v1_through_v13_success')
+    Assert-Rejected 'v13_success_export_rejected' { Write-QaResultExport -Path $successPath -RepositoryRoot $testRoot -Summary $summary }
+    Assert-Check 'rejected_export_creates_no_proof' (-not (Test-Path -LiteralPath $successPath))
+    $summary.checks = @('synthetic_only', 'flyway_v1_through_v14_success')
     Write-QaResultExport -Path $successPath -RepositoryRoot $testRoot -Summary $summary
-    Assert-Check 'successful_summary_exported' ((Get-Content -Raw -LiteralPath $successPath | ConvertFrom-Json).passed)
+    $success = Get-Content -Raw -LiteralPath $successPath | ConvertFrom-Json
+    Assert-Check 'successful_summary_exported' $success.passed
+    Assert-Check 'v14_success_exported' ($success.checks -ccontains 'flyway_v1_through_v14_success')
     Write-Output "Production QA result export passed: $($testChecks.Count) isolated checks; no Docker or DB access."
 } finally {
     $fullTestRoot = [IO.Path]::GetFullPath($testRoot)

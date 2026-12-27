@@ -3,9 +3,9 @@ name: CI
 on:
   push:
     branches: [main, 'codex/**', 'chore/**', 'feature/**', 'fix/**']
-    paths: ['backend/**', 'frontend/**', 'deploy/**', 'scripts/Test-ProductionContainers.ps1', 'scripts/production-container-qa.mjs', 'scripts/production-qa-result-export.test.ps1', 'scripts/production-image-release.mjs', 'scripts/production-image-release.test.mjs', 'scripts/production-backup*.py', 'scripts/configuration-backup*.py', 'scripts/backup-source-readiness*.py', 'scripts/runtime-secrets*.py', 'scripts/operational-backup*.py', 'scripts/operational-restore*.py', 'scripts/operational-catchup*.py', 'scripts/test-operational-backup.mjs', 'scripts/test-operational-catchup.mjs', 'scripts/test-runtime-secrets.mjs', '.node-version', '.github/workflows/ci.yaml', '.github/workflows/release-images.yaml']
+    paths: ['backend/**', 'frontend/**', 'deploy/**', 'scripts/Test-ProductionContainers.ps1', 'scripts/production-container-qa.mjs', 'scripts/production-qa-result-export.test.ps1', 'scripts/production-image-release.mjs', 'scripts/production-image-release.test.mjs', 'scripts/production-backup*.py', 'scripts/privacy_*model.py', 'scripts/test_privacy*_model.py', 'scripts/configuration-backup*.py', 'scripts/backup-source-readiness*.py', 'scripts/runtime-secrets*.py', 'scripts/operational-backup*.py', 'scripts/operational-restore*.py', 'scripts/operational-catchup*.py', 'scripts/test-operational-backup.mjs', 'scripts/test-operational-catchup.mjs', 'scripts/test-runtime-secrets.mjs', '.node-version', '.github/workflows/ci.yaml', '.github/workflows/release-images.yaml']
   pull_request:
-    paths: ['backend/**', 'frontend/**', 'deploy/**', 'scripts/Test-ProductionContainers.ps1', 'scripts/production-container-qa.mjs', 'scripts/production-qa-result-export.test.ps1', 'scripts/production-image-release.mjs', 'scripts/production-image-release.test.mjs', 'scripts/production-backup*.py', 'scripts/configuration-backup*.py', 'scripts/backup-source-readiness*.py', 'scripts/runtime-secrets*.py', 'scripts/operational-backup*.py', 'scripts/operational-restore*.py', 'scripts/operational-catchup*.py', 'scripts/test-operational-backup.mjs', 'scripts/test-operational-catchup.mjs', 'scripts/test-runtime-secrets.mjs', '.node-version', '.github/workflows/ci.yaml', '.github/workflows/release-images.yaml']
+    paths: ['backend/**', 'frontend/**', 'deploy/**', 'scripts/Test-ProductionContainers.ps1', 'scripts/production-container-qa.mjs', 'scripts/production-qa-result-export.test.ps1', 'scripts/production-image-release.mjs', 'scripts/production-image-release.test.mjs', 'scripts/production-backup*.py', 'scripts/privacy_*model.py', 'scripts/test_privacy*_model.py', 'scripts/configuration-backup*.py', 'scripts/backup-source-readiness*.py', 'scripts/runtime-secrets*.py', 'scripts/operational-backup*.py', 'scripts/operational-restore*.py', 'scripts/operational-catchup*.py', 'scripts/test-operational-backup.mjs', 'scripts/test-operational-catchup.mjs', 'scripts/test-runtime-secrets.mjs', '.node-version', '.github/workflows/ci.yaml', '.github/workflows/release-images.yaml']
   workflow_dispatch:
 
 permissions:
@@ -36,6 +36,24 @@ jobs:
         run: python3 -I -B scripts/operational-catchup.test.py
       - name: Verify authenticated independent restore boundaries with fake transports
         run: python3 -I -B scripts/operational-restore.test.py
+      - name: Verify privacy schema, recovery and backfill models
+        shell: python3 -I -B {0}
+        run: |
+          import unittest
+
+          passed = True
+          for filename, minimum in (
+              ("test_privacy_schema_model.py", 9),
+              ("test_privacy_recovery_model.py", 31),
+              ("test_privacy_backfill_model.py", 10),
+          ):
+              suite = unittest.TestLoader().discover("scripts", pattern=filename)
+              result = unittest.TextTestRunner().run(suite)
+              print(f"{filename} ran {result.testsRun} tests (minimum {minimum})", flush=True)
+              if not result.wasSuccessful() or result.skipped or result.testsRun < minimum:
+                  passed = False
+          if not passed:
+              raise SystemExit("Privacy model tests failed, skipped or missing")
 
   operational-database-backup:
     name: Operational database backup qualification
@@ -79,7 +97,7 @@ jobs:
   backend:
     name: Backend test and build
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 20
     defaults:
       run:
         working-directory: backend

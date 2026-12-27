@@ -6,6 +6,7 @@ import java.time.Instant;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.concurrent.Semaphore;
+import java.util.function.Function;
 import java.util.function.Supplier;
 import kr.jeongeum.scheduler.common.api.ApiException;
 import kr.jeongeum.scheduler.invitation.service.InvitationTokens;
@@ -24,12 +25,19 @@ public class AuthenticationAttemptLimiter {
     public AuthenticationAttemptLimiter(Clock clock) { this.clock = clock; }
 
     public <T> T loginAttempt(String loginId, Supplier<T> authenticate) {
-        String key = "login:" + InvitationTokens.digest(loginId);
+        return loginAttempt(() -> loginId, Function.identity(), ignored -> authenticate.get());
+    }
+
+    /** Charge the global budget before lookup. A delayed result stays in the bucket for the original member ID. */
+    public <C,T> T loginAttempt(Supplier<C> lookup, Function<C,String> identity, Function<C,T> authenticate) {
+        synchronized (this) { globalLimit(); }
+        C candidate = lookup.get();
+        String key = "login:" + InvitationTokens.digest(identity.apply(candidate));
         Bucket attempt = reserveLogin(key);
         boolean success = false;
         boolean invalidCredentials = false;
         try {
-            T result = authenticate.get();
+            T result = authenticate.apply(candidate);
             success = true;
             return result;
         } catch (ApiException ex) {
@@ -46,7 +54,6 @@ public class AuthenticationAttemptLimiter {
     }
 
     private synchronized Bucket reserveLogin(String key) {
-        globalLimit();
         Bucket attempt = bucket(key);
         if (attempt.count + attempt.pending >= 10) throw limited();
         attempt.pending++;

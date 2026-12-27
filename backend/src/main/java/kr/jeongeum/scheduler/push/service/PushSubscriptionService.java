@@ -24,7 +24,10 @@ public class PushSubscriptionService {
     private final DirectoryMutationGuard guard;
     private final Clock clock;
     private final TransactionTemplate writes,reads;
-    public PushSubscriptionService(PushSubscriptionRepository subscriptions,MemberAccess access,DirectoryMutationGuard guard,Clock clock,PlatformTransactionManager transactions) {
+    private final PushConfirmationService confirmations;
+    public PushSubscriptionService(PushSubscriptionRepository subscriptions,MemberAccess access,DirectoryMutationGuard guard,
+            Clock clock,PlatformTransactionManager transactions,PushConfirmationService confirmations) {
+        this.confirmations = confirmations;
         this.subscriptions=subscriptions; this.access=access; this.guard=guard; this.clock=clock;
         writes=new TransactionTemplate(transactions); writes.setTimeout(10); reads=new TransactionTemplate(transactions); reads.setReadOnly(true); reads.setTimeout(10);
     }
@@ -41,9 +44,19 @@ public class PushSubscriptionService {
             }
             var old=subscriptions.lockEndpoint(input.endpoint());
             if (old.isEmpty()) {
+                // Erasure leaves no endpoint tag. A previously erased address and a new one are
+                // indistinguishable until there is independent proof of subscription control.
+                if (subscriptions.hasDisposedBindings()) {
+                    throw proofRequired();
+                }
                 requireCapacity(owner); return subscriptions.insert(owner,digest,input,now).view(digest);
             }
             var previous=old.get();
+            // Do not recycle a retained pre-rollout address through a new owner's registration.
+            // With proof enabled, a preliminary registration must never silently transfer any existing owner.
+            if (previous.owner()!=owner && (confirmations.blocksTransfer() || subscriptions.withdrawnOwner(previous.owner()))) {
+                throw proofRequired();
+            }
             if (previous.owner()!=owner && (!equal(previous.auth(),input.auth()) || !equal(previous.p256dh(),input.p256dh()))) {
                 throw new ApiException(409,"PUSH_SUBSCRIPTION_CONFLICT","이 기기의 알림 연결을 해제한 뒤 다시 시도해 주세요.");
             }
@@ -68,6 +81,15 @@ public class PushSubscriptionService {
             // must not reactivate a binding after it finally acquires the directory guard.
             subscriptions.deleteSession(owner,sessionId);
         });
+        confirmations.revokeSession(digest);
+    }
+    public void sessionRotated(String previousSessionId) {
+        if (confirmations.blocksTransfer() && previousSessionId != null && !previousSessionId.isBlank()) {
+            confirmations.revokeSession(PushInputs.sessionDigest(previousSessionId));
+        }
+    }
+    static ApiException proofRequired() {
+        return new ApiException(409, "PUSH_PROOF_REQUIRED", "기기 소유를 확인할 수 없어 새 알림 연결을 보류했습니다.");
     }
     private void requireCapacity(long owner) {
         if (subscriptions.activeCount(owner)>=20) { throw new ApiException(409,"PUSH_DEVICE_LIMIT","등록된 알림 기기 중 사용하지 않는 기기를 해제해 주세요."); }

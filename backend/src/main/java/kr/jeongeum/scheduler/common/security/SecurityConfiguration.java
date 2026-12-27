@@ -3,6 +3,7 @@ package kr.jeongeum.scheduler.common.security;
 import kr.jeongeum.scheduler.auth.security.CurrentMemberFilter;
 import kr.jeongeum.scheduler.auth.security.PersistentLoginCookieFilter;
 import kr.jeongeum.scheduler.auth.security.JdbcSessionCsrfTokenRepository;
+import kr.jeongeum.scheduler.auth.security.SessionActorFilter;
 import java.time.Duration;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
@@ -25,6 +26,7 @@ import org.springframework.security.web.authentication.session.SessionAuthentica
 import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
 import org.springframework.security.web.context.SecurityContextRepository;
 import org.springframework.security.web.csrf.CsrfAuthenticationStrategy;
+import org.springframework.security.web.csrf.CsrfFilter;
 import org.springframework.security.web.csrf.CsrfTokenRepository;
 import org.springframework.security.web.csrf.XorCsrfTokenRequestAttributeHandler;
 import org.springframework.security.web.savedrequest.NullRequestCache;
@@ -42,7 +44,7 @@ public class SecurityConfiguration {
     @Profile("!bootstrap-admin")
     SecurityFilterChain securityFilterChain(HttpSecurity http, SecurityErrorHandler errors,
             CurrentMemberFilter currentMember, SecurityContextRepository contexts,
-            CsrfTokenRepository csrfTokens, CookieSerializer cookies,
+            CsrfTokenRepository csrfTokens, CookieSerializer cookies, JdbcIndexedSessionRepository sessions,
             @Value("${spring.session.timeout}") Duration sessionTimeout) throws Exception {
         http
                 .authorizeHttpRequests(authorize -> authorize
@@ -78,6 +80,7 @@ public class SecurityConfiguration {
                 .formLogin(AbstractHttpConfigurer::disable)
                 .httpBasic(AbstractHttpConfigurer::disable)
                 .logout(AbstractHttpConfigurer::disable)
+                .addFilterBefore(new SessionActorFilter(sessions, errors), CsrfFilter.class)
                 .addFilterBefore(currentMember, AnonymousAuthenticationFilter.class)
                 .addFilterAfter(new PersistentLoginCookieFilter(cookies, sessionTimeout), CurrentMemberFilter.class);
         return http.build();

@@ -102,6 +102,15 @@ public class ReservationViews {
                         && cancelAuthority(context, reservation) && activeSubject.getAsBoolean(),
                 reservation.originKind(), reservation.quotaExempt());
     }
+    private static String publicCancellation(Reservation reservation) {
+        if (reservation.canceledAt() == null) { return null; }
+        if ("회원 탈퇴에 따른 취소".equals(reservation.cancelReason())
+                || "팀 해체에 따른 취소".equals(reservation.cancelReason())) {
+            return reservation.cancelReason();
+        }
+        return "예약 취소";
+    }
+
     public ReservationResponse detail(Context context, Reservation reservation, Instant now) {
         return detail(context, reservation, reservations.instrumentCodes(reservation.id()), now);
     }
@@ -112,7 +121,7 @@ public class ReservationViews {
                 string(reservation.ownerUserId()), Long.toString(reservation.creatorUserId()), reservation.date(), reservation.blockCode(),
                 reservation.startsAt(), reservation.endsAt(), reservation.usableFrom(), reservations.reservedQuota(reservation.id()),
                 reservation.quotaExempt(), reservation.dualAssetException(), reservation.originKind(), reservation.teamId() == null ? List.of() : context.faults(),
-                reservation.canceledAt(), reservation.cancelReason(), reservations.successorIds(reservation.id()).stream().map(Object::toString).toList());
+                reservation.canceledAt(), publicCancellation(reservation), reservations.successorIds(reservation.id()).stream().map(Object::toString).toList());
     }
     private static String string(Long value) { return value == null ? null : Long.toString(value); }
 }

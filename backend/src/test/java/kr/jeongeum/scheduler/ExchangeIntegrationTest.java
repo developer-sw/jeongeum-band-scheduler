@@ -50,6 +50,7 @@ import org.springframework.context.annotation.Import;
 import org.springframework.context.annotation.Primary;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
@@ -65,6 +66,7 @@ import tools.jackson.databind.ObjectMapper;
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
         properties = {"jeongeum.recurring.worker.enabled=false", "jeongeum.exchange.worker.enabled=false"})
 @Import(ExchangeIntegrationTest.TestTime.class)
+@DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 @Timeout(90)
 class ExchangeIntegrationTest {
     private static final LocalDate TODAY = LocalDate.of(2026, 10, 30);
@@ -333,7 +335,7 @@ class ExchangeIntegrationTest {
         long group = team("REGULAR"); join(group, creator, false); join(group, leader, true);
         JsonNode own = teamReservation(creator, TODAY, "B01", group), right = personal(target, TODAY, "B07", "DRUMS");
         JsonNode request = request(leader.client(), List.of(own), List.of(right));
-        jdbc.update("UPDATE users SET status='WITHDRAWN',version=version+1 WHERE id=?", creator.member().id());
+        AccountStatusFixture.close(jdbc, creator.member().id(), "WITHDRAWN");
         exchanges.refreshPending(); assertEquals("PENDING", state(request));
         approve(administrator.client(), request);
         assertEquals(creator.member().id(), successor(own).get("creatorUserId").asLong());

@@ -227,7 +227,7 @@ async function runApiChecks() {
   requireThat(successor?.id && successor.id !== reservation.id, "RESERVATION_SUCCESSOR_MISSING");
   check("reservation_change_preserves_original_history", (await api(admin.session, `/reservations/${reservation.id}`)).status === "REPLACED");
   const canceled = await api(admin.session, `/reservations/${successor.id}/cancel`, {
-    method: "POST", headers: { "Idempotency-Key": randomUUID() }, body: { expectedVersion: successor.version, reason: "Synthetic QA cancellation" },
+    method: "POST", headers: { "Idempotency-Key": randomUUID() }, body: { expectedVersion: successor.version },
   });
   check("reservation_cancel_succeeds", canceled.status === "CANCELED");
   const teamReservation = await api(ordinary.session, "/reservations", {

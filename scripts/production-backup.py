@@ -43,18 +43,144 @@ SELECT format('SELECT %L || ''|'' || last_value || ''|'' || CASE WHEN is_called 
 FROM pg_sequences WHERE schemaname='public' ORDER BY sequencename
 \gexec
 """
-FLYWAY_SQL = "SELECT 'flyway|' || string_agg(coalesce(version, 'unversioned') || ':' || success::text, ',' ORDER BY installed_rank) FROM public.flyway_schema_history;"
-# V13 only extends the existing time-block mapping; V12 snapshots remain valid.
-# Never accept an arbitrary successful prefix or an unknown later migration.
+# V12/V13 retain their historical format. A physical V14 marker still emits
+# evidence if the last history row has disappeared. It cannot pass as V13.
+FLYWAY_SQL = r"""
+SELECT 'flyway|' || string_agg(coalesce(version, 'unversioned') || ':' || coalesce(success::text, 'missing'), ',' ORDER BY installed_rank)
+FROM public.flyway_schema_history;
+SET LOCAL search_path = pg_catalog;
+-- Do not use a table count or the archive itself as a schema reference.
+-- Include every application object in a stable order, independent of OID and role names.
+WITH objects(kind, identity, definition) AS (
+    SELECT 'relation', relname::text, jsonb_build_array(relkind, relpersistence, relispartition,
+        relrowsecurity, relforcerowsecurity, relreplident, reloptions)
+    FROM pg_class WHERE relnamespace='public'::regnamespace
+    UNION ALL
+    SELECT 'column', c.relname || '.' || a.attname, jsonb_build_array(a.attnum,
+        format_type(a.atttypid,a.atttypmod),a.attnotnull,a.attidentity,a.attgenerated,
+        a.attcollation::regcollation::text,pg_get_expr(d.adbin,d.adrelid))
+    FROM pg_attribute a JOIN pg_class c ON c.oid=a.attrelid
+        LEFT JOIN pg_attrdef d ON d.adrelid=a.attrelid AND d.adnum=a.attnum
+    WHERE c.relnamespace='public'::regnamespace AND c.relkind='r' AND a.attnum>0 AND NOT a.attisdropped
+    UNION ALL
+    SELECT 'constraint', conrelid::regclass::text || '.' || conname,
+        jsonb_build_array(contype,convalidated,condeferrable,condeferred,pg_get_constraintdef(oid))
+    FROM pg_constraint WHERE connamespace='public'::regnamespace
+    UNION ALL
+    SELECT 'index', indexrelid::regclass::text,
+        jsonb_build_array(indisvalid,indisready,indislive,pg_get_indexdef(indexrelid))
+    FROM pg_index JOIN pg_class c ON c.oid=indexrelid WHERE c.relnamespace='public'::regnamespace
+    UNION ALL
+    SELECT 'trigger', tgrelid::regclass::text || '.' || tgname,
+        jsonb_build_array(tgenabled,pg_get_triggerdef(t.oid))
+    FROM pg_trigger t JOIN pg_class c ON c.oid=tgrelid
+    WHERE c.relnamespace='public'::regnamespace AND NOT tgisinternal
+    UNION ALL
+    SELECT 'routine', oid::regprocedure::text, to_jsonb(pg_get_functiondef(oid))
+    FROM pg_proc WHERE pronamespace='public'::regnamespace
+    UNION ALL
+    SELECT 'sequence', seqrelid::regclass::text, jsonb_build_array(seqtypid::regtype::text,
+        seqstart,seqincrement,seqmax,seqmin,seqcache,seqcycle,
+        t.relname,a.attname,d.deptype)
+    FROM pg_sequence s JOIN pg_class c ON c.oid=s.seqrelid
+        LEFT JOIN pg_depend d ON d.classid='pg_class'::regclass AND d.objid=s.seqrelid
+            AND d.refclassid='pg_class'::regclass AND d.deptype IN ('i','a')
+        LEFT JOIN pg_class t ON t.oid=d.refobjid
+        LEFT JOIN pg_attribute a ON a.attrelid=d.refobjid AND a.attnum=d.refobjsubid
+    WHERE c.relnamespace='public'::regnamespace
+    UNION ALL
+    SELECT 'type',typname::text,jsonb_build_array(typtype,typcategory)
+    FROM pg_type WHERE typnamespace='public'::regnamespace
+), layout AS (
+    SELECT encode(sha256(convert_to(jsonb_agg(jsonb_build_array(kind,identity,definition)
+        ORDER BY kind COLLATE "C", identity COLLATE "C")::text,'UTF8')),'hex') AS digest
+    FROM objects
+), history AS (
+    SELECT encode(sha256(convert_to(jsonb_agg(jsonb_build_array(installed_rank,version,
+        to_jsonb(h)->'type',to_jsonb(h)->'script',to_jsonb(h)->'checksum',success)
+        ORDER BY installed_rank)::text,'UTF8')),'hex') AS digest,
+        count(*)>=14 OR bool_or(version='14') AS upgraded
+    FROM public.flyway_schema_history h
+), ownership AS (
+    SELECT NOT (rolsuper OR rolcreatedb OR rolcreaterole OR rolreplication OR rolbypassrls)
+        AND n.nspowner IN (d.datdba,'pg_database_owner'::regrole)
+        AND NOT EXISTS (SELECT FROM pg_class WHERE relnamespace=n.oid AND relowner<>d.datdba)
+        AND NOT EXISTS (SELECT FROM pg_type WHERE typnamespace=n.oid AND typowner<>d.datdba)
+        AND NOT EXISTS (SELECT FROM pg_proc WHERE pronamespace=n.oid AND proowner<>d.datdba)
+        AND NOT EXISTS (SELECT FROM pg_policy p JOIN pg_class c ON c.oid=p.polrelid WHERE c.relnamespace=n.oid)
+        AND NOT EXISTS (SELECT FROM pg_trigger t JOIN pg_class c ON c.oid=t.tgrelid
+                        WHERE c.relnamespace=n.oid AND t.tgisinternal AND t.tgenabled<>'O')
+        AND NOT EXISTS (SELECT FROM pg_namespace WHERE nspname NOT IN ('pg_catalog','information_schema','public')
+                        AND nspname !~ '^pg_(toast|temp)(_|$)')
+        AND NOT EXISTS (SELECT FROM pg_extension WHERE extname<>'plpgsql')
+        AND NOT EXISTS (SELECT FROM pg_event_trigger)
+        -- The project creates none of these objects. Keep the restored namespace
+        -- as narrow as the empty-target check in operational-restore.py.
+        AND NOT EXISTS (SELECT FROM pg_rewrite w JOIN pg_class c ON c.oid=w.ev_class
+                        WHERE c.relnamespace=n.oid)
+        AND NOT EXISTS (SELECT FROM pg_collation WHERE collnamespace=n.oid)
+        AND NOT EXISTS (SELECT FROM pg_conversion WHERE connamespace=n.oid)
+        AND NOT EXISTS (SELECT FROM pg_operator WHERE oprnamespace=n.oid)
+        AND NOT EXISTS (SELECT FROM pg_opclass WHERE opcnamespace=n.oid)
+        AND NOT EXISTS (SELECT FROM pg_opfamily WHERE opfnamespace=n.oid)
+        AND NOT EXISTS (SELECT FROM pg_ts_config WHERE cfgnamespace=n.oid)
+        AND NOT EXISTS (SELECT FROM pg_ts_dict WHERE dictnamespace=n.oid)
+        AND NOT EXISTS (SELECT FROM pg_ts_parser WHERE prsnamespace=n.oid)
+        AND NOT EXISTS (SELECT FROM pg_ts_template WHERE tmplnamespace=n.oid)
+        AND NOT EXISTS (SELECT FROM pg_statistic_ext WHERE stxnamespace=n.oid)
+        AND NOT EXISTS (SELECT FROM pg_default_acl WHERE defaclnamespace=n.oid)
+        AND NOT EXISTS (SELECT FROM pg_foreign_data_wrapper)
+        AND NOT EXISTS (SELECT FROM pg_foreign_server)
+        AND NOT EXISTS (SELECT FROM pg_publication)
+        AND NOT EXISTS (SELECT FROM pg_subscription WHERE subdbid=d.oid)
+        AND NOT EXISTS (SELECT FROM pg_largeobject_metadata)
+        AS ok
+    FROM pg_database d JOIN pg_roles r ON r.oid=d.datdba, pg_namespace n
+    WHERE d.datname=current_database() AND n.nspname='public'
+)
+SELECT 'v14|' || layout.digest || '|' || history.digest || '|' || ownership.ok::text
+FROM layout,history,ownership
+WHERE history.upgraded
+    OR EXISTS (SELECT FROM pg_attribute a JOIN pg_class c ON c.oid=a.attrelid
+               WHERE c.relnamespace='public'::regnamespace AND NOT a.attisdropped AND
+                 ((c.relname='invitation_codes' AND a.attname IN ('disposal_managed','disposed_at'))
+                  OR (c.relname='users' AND a.attname='login_id' AND NOT a.attnotnull)))
+    OR EXISTS (SELECT FROM pg_proc WHERE pronamespace='public'::regnamespace
+               AND proname IN ('enforce_closed_identity','enforce_closed_roster',
+                               'enforce_personal_payload','protect_disposed_payload'));
+"""
 SUPPORTED_FLYWAY_HISTORIES = tuple(
     "flyway|" + ",".join(f"{version}:true" for version in range(1, latest + 1))
     for latest in (12, 13)
 )
+V14_HISTORY = SUPPORTED_FLYWAY_HISTORIES[-1] + ",14:true"
+
+# Reviewed PostgreSQL 17.11 fingerprints. Derive only from project migrations,
+# never from the live source or an incoming archive. See OPERATIONAL_DATABASE_BACKUPS.md.
+V14_LAYOUTS = frozenset({
+    "67560c2097fb105b9abf591532b47067c69898f35ea12cde39d686cb7efc2403",  # direct install / upgrade
+    "22059c789fbac0292724ad7249384e3eb6900e10b8d26cb82c61645656f89faf",  # restored V12, then V13 + V14
+    "84a1310bd9f138a9bc68a2699e6474e42892fecbc25be35298b6489e078ef9eb",  # restored V13 / V14
+})
+V14_MIGRATIONS = "613e62c19e30422a37d4a6f448e32bcf68a441782fe7cba1e1690eb323c23dac"
+V14_OBJECTS = "d3ab369f8d893e7d193eb1a0b78e01f215a41c3b58d875fb7d0441f7472f6df4"
 
 
 def supported_flyway_history(lines):
     history = [line for line in lines if line.startswith("flyway|")]
-    return len(history) == 1 and history[0] in SUPPORTED_FLYWAY_HISTORIES
+    if len(history) != 1:
+        return False
+    if history[0] in SUPPORTED_FLYWAY_HISTORIES:
+        return len(lines) == 69 and not any(line.startswith("v14|") for line in lines)
+    if len(lines) != 70 or lines[-2] != V14_HISTORY:
+        return False
+    fields = lines[-1].split("|")
+    if len(fields) != 4 or fields[0] != "v14" or fields[1] not in V14_LAYOUTS:
+        return False
+    if fields[2:] != [V14_MIGRATIONS, "true"]:
+        return False
+    objects = sorted("|".join(line.split("|", 2)[:2]) for line in lines[:-2])
+    return hashlib.sha256("\n".join(objects).encode("utf-8")).hexdigest() == V14_OBJECTS
 
 
 class BackupError(Exception):

@@ -25,7 +25,7 @@ const options = () => ({ phase: "prepare", version, directory: "release-artifact
 const containerChecks = [
   "random_synthetic_secrets_generated_privately", "resolved_configuration_cannot_mount_or_connect_development_data",
   "backend_nonroot", "frontend_nonroot", "caddy_nonroot", "database_and_application_ports_private",
-  "all_four_workers_and_external_push_disabled", "qa_https_http_bind_only_loopback", "flyway_v1_through_v13_success",
+  "all_four_workers_and_external_push_disabled", "qa_https_http_bind_only_loopback", "flyway_v1_through_v14_success",
   "canonical_22_time_blocks_preserve_existing_codes",
   "application_database_role_not_cluster_administrator", "https_certificate_trusted_and_database_up",
   "api_health_no_store_and_security_headers", "http_redirects_to_https", "production_frontend_login_page",
@@ -239,6 +239,14 @@ test("QA export allowlist excludes private project, paths and secret fields", ()
     { checks: Array(58).fill("backend_nonroot") }]) assert.throws(() => qaSummary({ ...qa(), ...patch }));
   assert.equal(qa().checks.filter((name) => name === "administrator_session_survives_restart").length, 2);
   assert.equal(qaSummary({ ...qa(), checks: qa().checks.reverse() }).checkCount, 58);
+});
+test("release proof requires V14 and preserves the multiplicity of restart and restore checks", () => {
+  const stale = qa();
+  stale.checks[stale.checks.indexOf("flyway_v1_through_v14_success")] = "flyway_v1_through_v13_success";
+  assert.throws(() => qaSummary(stale), assertCode("RELEASE_QA_CHECKS_REJECTED"));
+  const unbalanced = qa();
+  unbalanced.checks[unbalanced.checks.indexOf("administrator_session_survives_restart")] = "member_session_and_team_survive_restart";
+  assert.throws(() => qaSummary(unbalanced), assertCode("RELEASE_QA_CHECKS_REJECTED"));
 });
 test("image metadata rejects root, wrong architecture, revision and mutable repositories", () => {
   assert.equal(imageSummary("backend", rawImage("backend"), context(), version).repository, `ghcr.io/${REPOSITORY}/backend`);
