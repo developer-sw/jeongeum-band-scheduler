@@ -48,6 +48,7 @@ import org.springframework.context.annotation.Import;
 import org.springframework.context.annotation.Primary;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
@@ -63,6 +64,7 @@ import tools.jackson.databind.ObjectMapper;
         properties = {"jeongeum.privacy.enabled=true", "jeongeum.recurring.worker.enabled=false", "jeongeum.exchange.worker.enabled=false", "jeongeum.reminder.worker.enabled=false",
                 "jeongeum.push.worker.enabled=false", "jeongeum.push.enabled=false"})
 @Import(LifecycleIntegrationTest.TestTime.class)
+@DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 @Timeout(90)
 class LifecycleIntegrationTest {
     private static final LocalDate TODAY = LocalDate.of(2026, 10, 30);

@@ -4,7 +4,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { PushBinding } from "./types";
 
 const script = readFileSync(new URL("../../../public/push-sw.js", import.meta.url), "utf8");
-interface WorkerEvent { waitUntil?: (promise: Promise<unknown>) => void; data?: unknown; ports?: { postMessage: (value: unknown) => void }[]; source?: { url: string }; notification?: unknown }
+interface WorkerClient { url: string; id?: string; type?: string; visibilityState?: string }
+interface WorkerEvent { waitUntil?: (promise: Promise<unknown>) => void; data?: unknown; ports?: { postMessage: (value: unknown) => void }[]; source?: WorkerClient; notification?: unknown }
 interface ShownNotification { title: string; body: string; tag: string; data: { targetPath: string; binding: PushBinding | null }; close: () => void; closed: boolean }
 function worker() {
   const storage = new Map<string, unknown>();
@@ -40,7 +41,7 @@ function worker() {
     };
     return transaction;
   } };
-  const self = { location: { origin: "https://jeongeum.example" }, addEventListener: (name: string, callback: (event: WorkerEvent) => void) => listeners.set(name, callback), skipWaiting: vi.fn().mockResolvedValue(undefined), clients: { claim: vi.fn().mockResolvedValue(undefined), matchAll: vi.fn().mockResolvedValue([{ url: "https://jeongeum.example/", focus: initialFocus, navigate, postMessage }]), openWindow }, registration: { getNotifications: vi.fn().mockImplementation(async () => shown.filter((notification) => !notification.closed)), showNotification: vi.fn().mockImplementation(async (title: string, options: Omit<ShownNotification, "title" | "close" | "closed">) => { const notification: ShownNotification = { ...options, title, closed: false, close: () => { notification.closed = true; } }; shown.push(notification); }) } };
+  const self = { location: { origin: "https://jeongeum.example" }, addEventListener: (name: string, callback: (event: WorkerEvent) => void) => listeners.set(name, callback), skipWaiting: vi.fn().mockResolvedValue(undefined), clients: { get: vi.fn(), claim: vi.fn().mockResolvedValue(undefined), matchAll: vi.fn().mockResolvedValue([{ url: "https://jeongeum.example/", focus: initialFocus, navigate, postMessage }]), openWindow }, registration: { getNotifications: vi.fn().mockImplementation(async () => shown.filter((notification) => !notification.closed)), showNotification: vi.fn().mockImplementation(async (title: string, options: Omit<ShownNotification, "title" | "close" | "closed">) => { const notification: ShownNotification = { ...options, title, closed: false, close: () => { notification.closed = true; } }; shown.push(notification); }) } };
   runInContext(script, createContext({ self, indexedDB: { open: () => { const request: { result: typeof db; onsuccess?: () => void } = { result: db }; queueMicrotask(() => request.onsuccess?.()); return request; } }, URL, Promise, Date, setTimeout, clearTimeout }));
   async function emit(type: string, event: WorkerEvent) { const pending: Promise<unknown>[] = []; listeners.get(type)?.({ ...event, waitUntil: (promise) => pending.push(promise) }); await Promise.all(pending); }
   async function message(data: unknown, origin = "https://jeongeum.example/") { const reply = vi.fn(); await emit("message", { source: { url: origin }, ports: [{ postMessage: reply }], data }); return reply; }
@@ -53,6 +54,80 @@ function worker() {
 const binding = { subscriptionId: "71", bindingVersion: "2" };
 const payload = { ...binding, eventKey: "synthetic-event-41", title: "가상 합주 알림", body: "합주가 1시간 뒤 시작돼요.", targetPath: "/reservations?reservationId=41" };
 afterEach(() => vi.useRealTimers());
+describe("Visible confirmation is private to one settings tab", () => {
+  const client = { id: "one", url: "https://jeongeum.example/notifications/settings", type: "window", visibilityState: "visible" };
+  const packet = { type: "VERIFY_PUSH_V1", flow: crypto.randomUUID(), receipt: "v".repeat(43) };
+  async function arm(fixture: ReturnType<typeof worker>, source = client, flow: string = packet.flow) {
+    const port = { postMessage: vi.fn(), close: vi.fn(), onmessage: undefined as undefined | (() => void) };
+    await fixture.emit("message", { source, data: { type: "ARM_PROOF", flow }, ports: [port] });
+    return port;
+  }
+  it("sends one private receipt only after display, and a click never opens an app or changes state", async () => {
+    const fixture = worker();
+    fixture.self.clients.get.mockResolvedValue(client);
+    const first = await arm(fixture);
+    const other = await arm(fixture, { ...client, id: "two" });
+    expect(first.postMessage).toHaveBeenCalledExactlyOnceWith({ armed: true });
+    expect(other.postMessage).toHaveBeenCalledExactlyOnceWith({ armed: false });
+    const notification = await fixture.push({ ...packet, ...payload });
+    expect(notification.title).toBe("알림 연결 확인");
+    expect(notification.data).toEqual({ kind: "PROOF_ONLY" });
+    for (const secret of [packet.flow, packet.receipt, payload.title, payload.body, payload.targetPath]) {
+      expect(JSON.stringify(notification)).not.toContain(secret);
+    }
+    expect(first.postMessage).toHaveBeenNthCalledWith(2, { receipt: packet.receipt });
+    expect(first.postMessage.mock.invocationCallOrder[1]).toBeGreaterThan(fixture.self.registration.showNotification.mock.invocationCallOrder[0]);
+    await fixture.emit("notificationclick", { notification });
+    await fixture.push(packet);
+    expect(first.postMessage).toHaveBeenCalledTimes(2);
+    expect(other.postMessage).toHaveBeenCalledTimes(1);
+    expect(fixture.openWindow).not.toHaveBeenCalled();
+    expect(fixture.postMessage).not.toHaveBeenCalled();
+    expect(fixture.storage.size).toBe(0);
+  });
+  it("keeps the current binding and personal click when an unsolicited packet arrives", async () => {
+    const fixture = worker();
+    await fixture.set(binding);
+    const notification = await fixture.push(payload);
+    await fixture.emit("notificationclick", { notification });
+    const before = structuredClone([...fixture.storage]);
+    const unsolicited = await fixture.push({ ...packet, ...payload });
+    expect(unsolicited.body).not.toContain(payload.body);
+    await fixture.emit("notificationclick", { notification: unsolicited });
+    expect([...fixture.storage]).toEqual(before);
+    expect(fixture.navigate).toHaveBeenCalledOnce();
+  });
+  it("rejects hidden or unrelated pages, discarded channels and packets for a cancelled attempt", async () => {
+    const fixture = worker();
+    for (const changed of [{ visibilityState: "hidden" }, { type: "worker" }, { url: "https://jeongeum.example/notifications" }]) {
+      expect((await arm(fixture, { ...client, ...changed })).postMessage).toHaveBeenCalledExactlyOnceWith({ armed: false });
+    }
+    const first = await arm(fixture);
+    first.onmessage?.();
+    expect(first.close).toHaveBeenCalledOnce();
+    const next = crypto.randomUUID();
+    const second = await arm(fixture, client, next);
+    await fixture.push(packet);
+    fixture.self.clients.get.mockResolvedValue({ ...client, visibilityState: "hidden" });
+    await fixture.push({ ...packet, flow: next });
+    expect(first.postMessage).toHaveBeenCalledOnce();
+    expect(second.postMessage).toHaveBeenCalledExactlyOnceWith({ armed: true });
+    expect(second.close).toHaveBeenCalledOnce();
+    expect(fixture.shown).toHaveLength(2);
+  });
+  it("does not release a value on display failure or after expiration", async () => {
+    vi.useFakeTimers();
+    const fixture = worker();
+    const port = await arm(fixture);
+    fixture.self.registration.showNotification.mockRejectedValueOnce(new Error("denied"));
+    await expect(fixture.push(packet)).rejects.toThrow("denied");
+    await vi.advanceTimersByTimeAsync(120000);
+    await fixture.push(packet);
+    expect(port.postMessage).toHaveBeenCalledExactlyOnceWith({ armed: true });
+    expect(port.close).toHaveBeenCalledOnce();
+    expect(fixture.self.clients.get).not.toHaveBeenCalled();
+  });
+});
 describe("Push-only service worker lifecycle and private payload boundaries", () => {
   it("accepts a first device binding at version zero and shows only its matching personal payload", async () => {
     const fixture = worker();

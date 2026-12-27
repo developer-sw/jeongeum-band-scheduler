@@ -39,6 +39,8 @@ interface RequestOptions {
   body?: unknown;
   headers?: HeadersInit;
   signal?: AbortSignal;
+  /** Synchronous boundary for the requested fetch, after CSRF and body preparation. */
+  beforeFetch?: () => void;
 }
 
 interface CsrfToken {
@@ -231,13 +233,15 @@ export async function apiRequest<T>(
 
     if (options.body !== undefined) headers.set("Content-Type", "application/json");
 
+    const body = options.body === undefined ? undefined : JSON.stringify(options.body);
+    options.beforeFetch?.();
     const response = await fetch(path, {
       method,
       headers,
       credentials: "same-origin",
       cache: "no-store",
       redirect: "error",
-      body: options.body === undefined ? undefined : JSON.stringify(options.body),
+      body,
       signal: options.signal,
     });
 

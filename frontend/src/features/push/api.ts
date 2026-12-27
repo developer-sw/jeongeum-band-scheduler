@@ -30,4 +30,19 @@ export async function registerPushDevice(input: PushRegistration, signal?: Abort
   if (!validPushDevice(result) || !result.active || !result.currentDevice) throw new ApiError(200, "INVALID_RESPONSE", "이 기기의 연결 결과를 확인하지 못했어요.");
   return result;
 }
+type ProofRequest =
+  | { operation: "eligible"; device: PushRegistration }
+  | { operation: "start"; device: PushRegistration; accept: true }
+  | { operation: "received"; device: PushRegistration; receipt: string }
+  | { operation: "confirm"; device: PushRegistration; planned: string; accept: true }
+  | { operation: "cancel" }
+  | { operation: "recover"; device: PushRegistration; planned: string };
+
+// No query/mutation cache, retries, URLs or error details containing verification material.
+export function requestProof(flow: string, { operation, ...fields }: ProofRequest, signal?: AbortSignal, beforeFetch?: () => void) {
+  return data(apiRequest<unknown>(`/api/v1/push-subscriptions/proof/${operation}`, {
+    method: "POST", body: { flow, ...fields }, signal, beforeFetch,
+  }));
+}
+
 export const deletePushDevice = (id: string, signal?: AbortSignal) => apiRequest(`/api/v1/push-subscriptions/${encodeURIComponent(id)}`, { method: "DELETE", signal });

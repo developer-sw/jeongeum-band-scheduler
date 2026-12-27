@@ -1,6 +1,6 @@
 import { ApiError, captureApiSession, currentApiActor } from "@/lib/api/client";
 import { deletePushDevice, registerPushDevice } from "./api";
-import type { PushBinding, PushDevice } from "./types";
+import type { PushBinding, PushDevice, PushRegistration } from "./types";
 
 export type PushCapability = "CHECKING" | "INSECURE" | "INSTALL_REQUIRED" | "UNSUPPORTED" | "DENIED" | "AVAILABLE";
 export function pushCapability(): PushCapability {
@@ -100,7 +100,7 @@ export function rememberPushBinding(binding: PushBinding | null) {
 }
 
 const bindingLock = "jeongeum-push-subscription";
-async function withBrowserLock<T>(task: (exclusive: boolean) => Promise<T>) {
+export async function withBrowserLock<T>(task: (exclusive: boolean) => Promise<T>) {
   if (!navigator.locks) return task(false);
   return navigator.locks.request(bindingLock, { ifAvailable: true }, (lock) => {
     if (!lock) throw new DOMException("Push state is changing", "AbortError");
@@ -135,7 +135,10 @@ export async function disablePushDevice(device: PushDevice, signal?: AbortSignal
 }
 
 /** Call directly from a user's click. No permissions or mutations are replayed on recovery. */
-export async function enableCurrentDevice(publicKey: string, deviceName: string, signal?: AbortSignal): Promise<PushDevice> {
+export async function enableCurrentDevice(
+  publicKey: string, deviceName: string, signal?: AbortSignal,
+  onHeld?: (registration: ServiceWorkerRegistration, input: PushRegistration) => Promise<void>,
+): Promise<PushDevice> {
   if (pushCapability() !== "AVAILABLE") throw new DOMException("Push is unavailable", "NotAllowedError");
   if (!navigator.onLine) throw new ApiError(0, "OFFLINE", "");
   const check = captureApiSession();
@@ -153,7 +156,18 @@ export async function enableCurrentDevice(publicKey: string, deviceName: string,
     const serialized = subscription.toJSON();
     if (!serialized.endpoint || !serialized.keys?.p256dh || !serialized.keys?.auth) throw new Error("Push subscription unavailable");
     check(signal);
-    const device = await registerPushDevice({ endpoint: serialized.endpoint, keys: { p256dh: serialized.keys.p256dh, auth: serialized.keys.auth }, deviceName: deviceName.trim() || "내 기기" }, signal);
+    const input = { endpoint: serialized.endpoint, keys: { p256dh: serialized.keys.p256dh, auth: serialized.keys.auth }, deviceName: deviceName.trim() || "내 기기" };
+    let device: PushDevice;
+    try {
+      device = await registerPushDevice(input, signal);
+    } catch (failure) {
+      check(signal);
+      // A retained address can produce the same rejection. Offer only after a separate, non-sending check.
+      if (!previous && onHeld && failure instanceof ApiError && failure.status === 409 && failure.code === "PUSH_PROOF_REQUIRED") {
+        await onHeld(registration, input);
+      }
+      throw failure;
+    }
     check(signal);
     const next = { subscriptionId: device.id, bindingVersion: device.bindingVersion };
     await workerBinding(registration, next, previous);

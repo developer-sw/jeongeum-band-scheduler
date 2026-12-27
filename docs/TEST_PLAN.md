@@ -2,6 +2,12 @@
 
 > **V14 검토 후보** V14 후보는 같은 ID 재가입 전후의 원문 폐기·세션·소속·예약·구독 분리, 마지막 관리자·멱등성·실패 원자성, 발송과 복원 차단을 별도로 검증한다. 단일 연결 시험은 서버 잠금 경합 판정에 쓰지 않는다. [탈퇴 개인정보 처리](WITHDRAWAL_PRIVACY.md)에 적용 조건과 제한을 정리했다. 아래 과거 기록과 충돌하면 이 후보의 설명을 우선한다. 운영 반영 전이다.
 
+## P-06 수신 확인 후보 검증
+
+- PostgreSQL 17.11 V14에서 PushIntegrationTest의 기존 38건과 PushConfirmationDefaultIntegrationTest, PushConfirmationOffIntegrationTest, PushConfirmationIntegrationTest를 실행한다. 두 409 경로, 발송 직전 재검사, 미도달·일회성·120초 경계·정리·취소·재요청, 세션·회원·구독 변경, 동시 확정·실패 롤백과 타인 연결·과거 작업 보호를 구분한다.
+- VapidPushSenderTest는 합성 키로 암호화한 확인 본문의 필드와 TTL을 외부 전송 없이 검사한다. 기존 업무 발송과 스케줄 검증도 유지한다. 재기동은 같은 DB와 살아 있는 세션으로 이전 확정만 거절되는지 확인한다.
+- 프런트의 src/features/push 시험과 격리 Chrome 두 탭에서 서버 접수·워커 수신·사용자 확정·저장 복구를 각각 확인한다. 저장 실패 시 활성 0건, 확정 직후 유실 시 동일 연결 1건이어야 한다. 이후 실기기에서는 iPhone 홈 화면 앱과 PC Chrome의 잠금·백그라운드·포커스 이동·서비스 워커 교체·권한 변경을 별도로 확인한다.
+
 ## V14 정책별 검증
 
 기존 조사 항목 I-01~55의 적용 결과를 정책별로 묶었다. 동일 시험이 여러 행에 걸쳐도 한 번만 집계한다. 서버 시험은 PostgreSQL 17.11과 프로젝트의 JDBC·HikariCP·Spring Session 설정, 화면 시험은 로컬 합성 계정의 Chrome 데스크톱과 터치 화면 크기를 사용한다.
@@ -13,7 +19,7 @@
 | P-03 표시 | 이름·표시명·로그인 ID를 지우고 탈퇴 표시와 업무 참조를 분리 | DirectoryIntegrationTest, 탈퇴 직후·새로고침 뒤 관리자 명단 | 수기 명단과 반출 자료 심사 |
 | P-04 초대 | 탈퇴자 수신 초대 정리, 일반 사용·회수 시 자동 폐기와 만료 worker는 기본 꺼짐 | managedExpiryIsBoundedAndReissueUsesRosterRightsEvenAfterClockRollback 및 미확인 귀속 제외 시험 | 모집 종료 확인과 귀속 불명 건 심사, 만료 worker 개시 승인 |
 | P-05 업무·감사 | 개인 점유 해제, 시작 전 차감만 환원, 존속 공연조와 완료 이력 유지 | 취소·교환·진행 중 한도 경계, 실제 탈퇴 전후 및 독립 복원 원장 | 목적별 최장 기한·열람자·종료 증거 |
-| P-06 Push | 처리 당시 소유한 연결 정보 폐기, 이전된 타인 연결 보호, 증명 없는 등록 보류 | PushIntegrationTest, 실제 서비스 워커와 API의 409, 권한·제공자 모의 | 기기 소유 재증명, 실제 OS·제공자 전송 중 경계와 수신 |
+| P-06 Push | 처리 당시 소유한 연결 정보 폐기, 이전된 타인 연결 보호, 증명 없는 등록 보류 | PushIntegrationTest와 PushConfirmation 계열, 설정 화면·워커·IndexedDB, 권한·제공자 모의 | 실기기 수신·전환 경합·OS 표시와 외부 제공자 처리 |
 | P-07 개인 알림 | 본인 알림 본문·경로·읽음 폐기, 사유 코드 제한과 과거 상세 숨김 | freeTextCannotReachTheLedgerApiOrNoticesAndLegacyDetailIsHiddenWithoutErasure 및 지연 발송 결과 시험 | 공용 자유기재·제3자 보유 사본별 심사 |
 | P-08 사본 | 세션 변경 시 개인 캐시 초기화, 민감 응답 저장 금지, 격리 백업과 매체별 종료 설계 | Chrome 재조회·캐시·서비스 워커 검사와 합성 암호문 독립 복원 | 숨은 탭은 재검사 전까지 이전 표시가 남을 수 있음. 운영 로그·WAL·외부 객체 버전·클립보드 폐기 미검증 |
 | P-09 공개 | 버전별 백업·복원 판정과 독립 최신 기록 심사를 분리 | test_privacy_schema_model.py, 실제 pg_dump·age·pg_restore, test_privacy_recovery_model.py의 탈퇴·권한 회수·신규 예약 대조 | 독립된 최신 사건과 정상 거래 증명, 네 경로의 지속 차단 및 재개 통제는 모형 범위 |

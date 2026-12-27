@@ -78,7 +78,9 @@ public class AuthenticationController {
             var authentication = UsernamePasswordAuthenticationToken.authenticated(
                     new MemberPrincipal(member.id()), null, List.of());
             // The controller performs the strategies and explicit save that form-login normally owns.
+            String previousSessionId = request.getRequestedSessionId();
             sessionAuthentication.onAuthentication(authentication, request, response);
+            pushSubscriptions.sessionRotated(previousSessionId);
             var context = SecurityContextHolder.createEmptyContext();
             context.setAuthentication(authentication);
             SecurityContextHolder.setContext(context);
